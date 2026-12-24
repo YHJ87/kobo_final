@@ -21,16 +21,16 @@ public interface OrderMapper {
     void deleteCartItemsAfterOrder(@Param("buyerId") Long buyerId, @Param("productIds") List<Long> productIds);
     // 6. 회원 보유 포인트 조회 및 차감
     Integer selectMemberPoint(@Param("memberId") Long memberId);
-    void deductMemberPoint(@Param("memberId") Long memberId, @Param("usedPoint") Integer usedPoint);
+    int deductMemberPoint(@Param("memberId") Long memberId, @Param("usedPoint") Integer usedPoint);   // 0 이면 잔액 부족
     // 7. 내 구매 내역 목록 조회 (주문 + 주문상세 + 상품정보)
     List<OrderDTO> selectOrdersByBuyerId(@Param("buyerId") Long buyerId);
     // 8. 보안 다운로드용 주문 상세 및 파일 경로 조회
     DownloadFileDTO selectDownloadFileInfo(@Param("orderItemId") Long orderItemId);
-    // 9. 주문 취소 가능 여부 검증용 주문 단건 조회
+    // 9. 구매자 취소용 주문 단건 조회 (행 잠금)
     OrderCancelDTO selectOrderForCancel(@Param("orderId") Long orderId, @Param("buyerId") Long buyerId);
     // 10. 주문 및 주문 상세 상태를 CANCELED로 변경
     int updateOrderStatusToCanceled(@Param("orderId") Long orderId);   // 0 이면 이미 취소된 주문
-    void updateOrderItemsStatusToCanceled(@Param("orderId") Long orderId);
+    int updateOrderItemsStatusToCanceled(@Param("orderId") Long orderId);   // 취소된 상품 수
     // 11. 주문 취소 시 사용한 포인트 환불
     void refundMemberPoint(@Param("memberId") Long memberId, @Param("usedPoint") Integer usedPoint);
     // 12. 판매 알림 (크리에이터에게)

@@ -2,6 +2,7 @@ package com.kobo.kobo.service;
 
 import com.kobo.kobo.dto.PayoutDTO;
 import com.kobo.kobo.exception.AdminOpException;
+import com.kobo.kobo.mapper.NotificationMapper;
 import com.kobo.kobo.mapper.PayoutMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,7 @@ class PayoutServiceTest {
 
     @Mock PayoutMapper payoutMapper;
     @Mock AuditService audit;
+    @Mock NotificationMapper notificationMapper;   // 지급 결과 알림
     @InjectMocks PayoutService service;
 
     private String key(Throwable e) {

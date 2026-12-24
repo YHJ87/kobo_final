@@ -3,8 +3,10 @@ package com.kobo.kobo.service;
 import com.kobo.kobo.dto.OrderCancelDTO;
 import com.kobo.kobo.dto.SettlementDTO;
 import com.kobo.kobo.exception.AdminOpException;
+import com.kobo.kobo.mapper.NotificationMapper;
 import com.kobo.kobo.mapper.OrderMapper;
 import com.kobo.kobo.mapper.SettlementMapper;
+import com.kobo.kobo.payment.PaymentGateways;
 import com.kobo.kobo.payment.StripePaymentGateway;
 import com.kobo.kobo.payment.TossPaymentGateway;
 import org.junit.jupiter.api.DisplayName;
@@ -38,7 +40,9 @@ class RefundServiceTest {
     @Mock SettlementMapper settlementMapper;
     @Mock TossPaymentGateway toss;
     @Mock StripePaymentGateway stripe;
+    @Mock PaymentGateways gateways;
     @Mock AuditService audit;
+    @Mock NotificationMapper notificationMapper;
     @InjectMocks RefundService service;
 
     private OrderCancelDTO order(String status, String impUid, int pay, int usedPoint) {
@@ -65,6 +69,7 @@ class RefundServiceTest {
         when(orderMapper.updateOrderStatusToCanceled(1L)).thenReturn(1);
         when(settlementMapper.selectActiveSettlementsByOrder(1L)).thenReturn(List.of(settlement(5L, 20L, 9_000)));
         when(settlementMapper.markSettlementReversed(5L)).thenReturn(1);
+        when(gateways.forTransaction("tviva_key")).thenReturn(toss);
 
         service.refundByAdmin(99L, 1L, "  저작권  문제 ");
 
@@ -74,6 +79,8 @@ class RefundServiceTest {
         verify(audit).log(eq(99L), eq("ORDER_REFUND"), eq("ORDER"), eq(1L), anyString());
         verify(toss).cancelPayment("tviva_key", "저작권 문제");
         verifyNoInteractions(stripe);
+        verify(notificationMapper).insertNotice(20L, "SALE_REFUNDED", null, 9_000);      // 크리에이터: 정산 회수
+        verify(notificationMapper).insertNotice(10L, "ORDER_REFUNDED", null, 10_000);    // 구매자: 결제 7,000 + 포인트 3,000
         // PG 취소가 DB 변경보다 뒤에 와야 PG 실패 시 DB 롤백만으로 일관성이 유지됨
         InOrder inOrder = inOrder(orderMapper, toss);
         inOrder.verify(orderMapper).recordCancelInfo(anyLong(), anyString(), anyString());
@@ -86,6 +93,7 @@ class RefundServiceTest {
         when(orderMapper.selectOrderForAdminCancel(1L)).thenReturn(order("PAID", "pi_123", 5_000, 0));
         when(orderMapper.updateOrderStatusToCanceled(1L)).thenReturn(1);
         when(settlementMapper.selectActiveSettlementsByOrder(1L)).thenReturn(List.of());
+        when(gateways.forTransaction("pi_123")).thenReturn(stripe);
 
         service.refundByAdmin(99L, 1L, "중복 결제");
 
@@ -104,7 +112,7 @@ class RefundServiceTest {
         service.refundByAdmin(99L, 1L, "고객 요청");
 
         verify(orderMapper).refundMemberPoint(10L, 4_000);
-        verifyNoInteractions(toss, stripe);
+        verifyNoInteractions(gateways, toss, stripe);
     }
 
     @Test
@@ -135,6 +143,7 @@ class RefundServiceTest {
         when(orderMapper.updateOrderStatusToCanceled(1L)).thenReturn(1);
         when(settlementMapper.selectActiveSettlementsByOrder(1L)).thenReturn(List.of(settlement(5L, 20L, 900)));
         when(settlementMapper.markSettlementReversed(5L)).thenReturn(0);
+        when(gateways.forTransaction("k")).thenReturn(toss);
 
         service.refundByAdmin(99L, 1L, "사유");
 

@@ -13,4 +13,5 @@ public class OrderCancelDTO {
     private Integer payAmount;
     private String orderStatus;
     private int confirmedCount;   // 이미 구매확정된 상품 수 (1건이라도 있으면 취소 불가)
+    private int itemCount;        // 주문에 든 상품 수 (구매자 취소 때 전부 취소됐는지 확인용)
 }

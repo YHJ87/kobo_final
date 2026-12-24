@@ -3,7 +3,7 @@ package com.kobo.kobo.dto;
 import lombok.Data;
 import java.time.LocalDateTime;
 
-//관리자 거래(주문) 목록 한 줄
+// 관리자 거래(주문) 목록 한 줄
 @Data
 public class AdminOrderDTO {
     private Long orderId;
@@ -30,6 +30,6 @@ public class AdminOrderDTO {
     // (OrderService.cancelOrder 가 환불 수단을 고르는 기준과 같음)
     public String getPayMethod() {
         if (payAmount == null || payAmount == 0) return "POINT";
-        return impUid != null && impUid.startsWith("pi_") ? "STRIPE" : "TOSS";
+        return com.kobo.kobo.payment.PaymentGateways.providerOf(impUid);
     }
 }

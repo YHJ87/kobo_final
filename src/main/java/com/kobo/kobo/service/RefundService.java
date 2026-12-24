@@ -6,8 +6,7 @@ import com.kobo.kobo.exception.AdminOpException;
 import com.kobo.kobo.mapper.NotificationMapper;
 import com.kobo.kobo.mapper.OrderMapper;
 import com.kobo.kobo.mapper.SettlementMapper;
-import com.kobo.kobo.payment.StripePaymentGateway;
-import com.kobo.kobo.payment.TossPaymentGateway;
+import com.kobo.kobo.payment.PaymentGateways;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -22,12 +21,11 @@ import java.util.List;
  관리자 환불은 구매확정된 주문도 되돌림. 그래서 이미 크리에이터에게 쌓인 정산도 함께 회수
 
  처리 순서(전부 한 트랜잭션):
- 1) 주문 행 잠금 + 상태 확인 → 2) 주문 취소 표시(조건부 UPDATE) → 3) 정산 되돌림 + 크리에이터 잔액 회수
- → 4) 상품 상태 취소 → 5) 사용 포인트 복구 → 6) 취소 기록 → 7) 작업 기록 → 8) 마지막에 PG 환불 호출
+  1) 주문 행 잠금 + 상태 확인 → 2) 주문 취소 표시(조건부 UPDATE) → 3) 정산 되돌림 + 크리에이터 잔액 회수
+  → 4) 상품 상태 취소 → 5) 사용 포인트 복구 → 6) 취소 기록 → 7) 작업 기록 → 8) 마지막에 PG 환불 호출
  PG 환불을 맨 마지막에 두는 이유: 앞 단계가 실패하면 PG 는 건드리지 않고 DB 만 롤백하면 되고,
  PG 호출이 실패하면 예외로 DB 변경 전체가 롤백돼서 '돈은 안 돌려줬는데 주문은 취소됨' 상태가 안 생김
  */
-
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -37,8 +35,7 @@ public class RefundService {
 
     private final OrderMapper orderMapper;
     private final SettlementMapper settlementMapper;
-    private final TossPaymentGateway tossPaymentGateway;
-    private final StripePaymentGateway stripePaymentGateway;
+    private final PaymentGateways paymentGateways;
     private final AuditService auditService;
     private final NotificationMapper notificationMapper;   // 환불 알림
 
@@ -89,13 +86,9 @@ public class RefundService {
         }
     }
 
-    // 결제 수단 판별: 'pi_' 로 시작하면 Stripe PaymentIntent, 그 외는 Toss paymentKey (OrderService.cancelOrder 와 같은 기준)
+    // 어느 PG 인지는 PaymentGateways 가 거래 키로 판별
     private void callGateway(String txKey, String reason) {
-        if (txKey != null && txKey.startsWith("pi_")) {
-            stripePaymentGateway.cancelPayment(txKey, reason);
-        } else {
-            tossPaymentGateway.cancelPayment(txKey, reason);
-        }
+        paymentGateways.forTransaction(txKey).cancelPayment(txKey, reason);
     }
 
     // 사유는 필수(분쟁 대비), 공백 정리 후 200자까지

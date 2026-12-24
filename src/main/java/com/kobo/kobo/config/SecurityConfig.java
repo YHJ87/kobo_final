@@ -22,7 +22,8 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
-                .csrf(csrf -> csrf.disable())
+                // CSRF 보호는 기본값(켬). Thymeleaf th:action 폼에는 _csrf 토큰이 자동으로 들어감
+                // 결제사에서 돌아오는 성공/실패 주소는 전부 GET 이라 예외로 둘 곳이 없음
                 .authorizeHttpRequests(auth -> auth
                         // 업로드 폴더는 썸네일·프로필·미리보기만 공개. 판매 파일 폴더는 절대 열리면 안 됨
                         .requestMatchers("/", "/auth/**", "/products/**", "/notices", "/notices/**", "/uploads/thumbnails/**", "/uploads/profiles/**", "/uploads/previews/**", "/css/**", "/js/**", "/images/**").permitAll()

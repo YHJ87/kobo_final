@@ -982,6 +982,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ink); }
 .user-menu__item:hover, .user-menu__item:focus-visible { background: var(--lilac-soft); }
 /* 로그아웃은 위에 옅은 선을 그어 다른 메뉴와 떼어 놓음 */
 .user-menu__item--out { margin-top: var(--s-1); border-top: 2px solid var(--line); border-radius: 0 0 var(--r-sm) var(--r-sm); padding-top: 0.75em; color: var(--ink-soft); }
+/* 로그아웃은 POST 폼 안의 버튼이라 링크와 같은 모양으로 맞춤 */
+.user-menu__form { display: flex; flex-direction: column; margin: 0; }
+button.user-menu__item { width: 100%; background: none; border: 0; font-family: inherit; line-height: inherit; cursor: pointer; }
+button.user-menu__item--out { border-top: 2px solid var(--line); color: var(--ink-soft); }
 
 /* 15-3. 프로필 헤더 */
 .pf { overflow: hidden; border: 2px solid var(--line); border-radius: var(--r-xl); background: var(--surface); }

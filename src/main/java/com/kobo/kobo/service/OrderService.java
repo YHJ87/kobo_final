@@ -2,6 +2,7 @@ package com.kobo.kobo.service;
 
 import com.kobo.kobo.dto.*;
 import com.kobo.kobo.mapper.OrderMapper;
+import com.kobo.kobo.payment.PaymentGateways;
 import com.kobo.kobo.payment.StripePaymentGateway;
 import com.kobo.kobo.payment.TossPaymentGateway;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,7 @@ public class OrderService {
     private final SettlementService settlementService;
     private final TossPaymentGateway tossPaymentGateway;
     private final StripePaymentGateway stripePaymentGateway;
+    private final PaymentGateways paymentGateways;
 
     @Transactional(readOnly = true)
     public List<CheckoutItemDTO> getCheckoutItems(Long buyerId, List<Long> productIds) {
@@ -108,12 +110,21 @@ public class OrderService {
             );
         }
 
-        if (expectedPayAmount > 0) {
-            tossPaymentGateway.confirmPayment(paymentKey, merchantUid, expectedPayAmount);
+        // 포인트를 승인보다 먼저 차감. 잔액이 모자라면 여기서 멈춰서 결제 승인까지 가지 않음
+        deductPointOrFail(buyerId, safeUsedPoint);
+
+        if (expectedPayAmount <= 0) {
+            return saveOrder(buyerId, merchantUid, "POINT_ONLY_" + merchantUid, totalAmount, safeUsedPoint, 0, items, productIds);
         }
 
-        String storedTransactionKey = expectedPayAmount > 0 ? paymentKey : "POINT_ONLY_" + merchantUid;
-        return saveOrderAndDeductPoint(buyerId, merchantUid, storedTransactionKey, totalAmount, safeUsedPoint, expectedPayAmount, items, productIds);
+        tossPaymentGateway.confirmPayment(paymentKey, merchantUid, expectedPayAmount);
+        try {
+            return saveOrder(buyerId, merchantUid, paymentKey, totalAmount, safeUsedPoint, expectedPayAmount, items, productIds);
+        } catch (RuntimeException e) {
+            // 승인은 됐는데 주문 저장이 실패하면 돈만 빠지니까 결제를 바로 취소 (DB 는 트랜잭션 롤백)
+            cancelAfterFailure(paymentKey, e);
+            throw e;
+        }
     }
 
     // 3. 일본(JPY - Stripe) 결제 검증 및 주문 생성
@@ -133,11 +144,33 @@ public class OrderService {
         int expectedPayAmountKrw = totalAmount - safeUsedPoint;
 
         // Stripe 세션 검증 및 환불용 PaymentIntent ID 추출
+        // Stripe 는 돌아온 시점에 이미 결제가 끝나 있어서, 이후 단계가 실패하면 결제를 취소해 줘야 함
         String paymentIntentId = stripePaymentGateway.verifyAndGetPaymentIntentId(
                 sessionId, merchantUid, expectedPayAmountKrw
         );
+        try {
+            deductPointOrFail(buyerId, safeUsedPoint);
+            return saveOrder(buyerId, merchantUid, paymentIntentId, totalAmount, safeUsedPoint, expectedPayAmountKrw, items, productIds);
+        } catch (RuntimeException e) {
+            cancelAfterFailure(paymentIntentId, e);
+            throw e;
+        }
+    }
 
-        return saveOrderAndDeductPoint(buyerId, merchantUid, paymentIntentId, totalAmount, safeUsedPoint, expectedPayAmountKrw, items, productIds);
+    // 잔액 조건이 붙은 UPDATE. 0건이면 그사이 다른 주문이 포인트를 먼저 써 버린 것
+    private void deductPointOrFail(Long buyerId, int usedPoint) {
+        if (usedPoint > 0 && orderMapper.deductMemberPoint(buyerId, usedPoint) == 0) {
+            throw new IllegalStateException("보유 포인트가 부족합니다.");
+        }
+    }
+
+    // 보상 취소. 취소까지 실패하면 수동 처리가 필요해서 로그를 남김
+    private void cancelAfterFailure(String txKey, RuntimeException cause) {
+        try {
+            paymentGateways.forTransaction(txKey).cancelPayment(txKey, "주문 저장 실패로 자동 취소");
+        } catch (RuntimeException cancelError) {
+            log.error("결제 자동 취소 실패 - 수동 환불 필요. txKey={}, 원인={}", txKey, cause.getMessage(), cancelError);
+        }
     }
 
     private void validatePoint(Long buyerId, int totalAmount, int safeUsedPoint) {
@@ -152,7 +185,8 @@ public class OrderService {
         }
     }
 
-    private OrderDTO saveOrderAndDeductPoint(
+    // 주문·주문상품 저장 + 판매 알림 + 장바구니 정리 (포인트 차감은 호출하는 쪽에서 먼저 함)
+    private OrderDTO saveOrder(
             Long buyerId,
             String merchantUid,
             String transactionKey,
@@ -186,9 +220,6 @@ public class OrderService {
             orderMapper.insertSaleNotification(item.getSellerId(), item.getProductId());
         }
 
-        if (usedPoint > 0) {
-            orderMapper.deductMemberPoint(buyerId, usedPoint);
-        }
         orderMapper.deleteCartItemsAfterOrder(buyerId, productIds);
 
         return order;
@@ -214,7 +245,14 @@ public class OrderService {
         return info;
     }
 
-    // 4. 멀티 PG 자동 판별 주문 취소 (Toss / Stripe 자동 분기)
+    /*
+     4. 구매자 주문 취소 (다운로드 전까지만)
+     관리자 환불(RefundService)과 같은 순서
+       1) 주문 행 잠금(FOR UPDATE) + 상태 확인
+       2) 조건부 UPDATE 로 취소 표시 — 0건이면 다른 요청이 먼저 처리한 것이라 중단
+       3) 상품 취소 · 취소 기록 · 포인트 복구
+       4) PG 취소는 맨 마지막 (실패하면 예외 → 위 DB 작업 전부 롤백)
+     */
     @Transactional
     public void cancelOrder(Long orderId, Long buyerId, String cancelReason) {
         OrderCancelDTO order = orderMapper.selectOrderForCancel(orderId, buyerId);
@@ -227,25 +265,23 @@ public class OrderService {
         if (order.getConfirmedCount() > 0) {
             throw new IllegalStateException("이미 다운로드하거나 구매확정된 상품이 포함되어 있어 주문을 취소할 수 없습니다.");
         }
-
-        if (order.getPayAmount() != null && order.getPayAmount() > 0) {
-            String txKey = order.getImpUid();
-            if (txKey != null && txKey.startsWith("pi_")) {
-                // Stripe 결제 건 환불
-                stripePaymentGateway.cancelPayment(txKey, cancelReason);
-            } else {
-                // Toss 결제 건 환불
-                tossPaymentGateway.cancelPayment(txKey, cancelReason);
-            }
+        if (orderMapper.updateOrderStatusToCanceled(orderId) == 0) {
+            throw new IllegalStateException("이미 취소되었거나 결제 완료 상태가 아닌 주문입니다.");
         }
-
-        orderMapper.updateOrderStatusToCanceled(orderId);
-        orderMapper.updateOrderItemsStatusToCanceled(orderId);
+        // 잠근 뒤에 다운로드(구매확정)가 끼어들었으면 상품 일부가 PAID 가 아니라서 수가 안 맞음 → 전부 롤백
+        if (orderMapper.updateOrderItemsStatusToCanceled(orderId) != order.getItemCount()) {
+            throw new IllegalStateException("이미 다운로드하거나 구매확정된 상품이 포함되어 있어 주문을 취소할 수 없습니다.");
+        }
         // 누가 취소했는지 기록 (관리자 거래 화면에 '구매자 취소 / 관리자 환불'로 보여줌)
         orderMapper.recordCancelInfo(orderId, "BUYER", cancelReason);
 
         if (order.getUsedPoint() != null && order.getUsedPoint() > 0) {
             orderMapper.refundMemberPoint(buyerId, order.getUsedPoint());
+        }
+
+        // 마지막: 실제 결제 취소 (포인트 전액 결제는 PG 호출 없음)
+        if (order.getPayAmount() != null && order.getPayAmount() > 0) {
+            paymentGateways.forTransaction(order.getImpUid()).cancelPayment(order.getImpUid(), cancelReason);
         }
     }
 }
