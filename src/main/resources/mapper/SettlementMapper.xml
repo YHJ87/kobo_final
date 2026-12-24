@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.kobo.kobo.mapper.SettlementMapper">
+
+    <!-- 1. 구매확정 대상 단건 조회 (orders와 조인하여 buyer_id 일치 여부 확인) -->
+    <select id="selectOrderItemForConfirm" resultType="com.kobo.kobo.dto.OrderItemDTO">
+        SELECT
+            oi.order_item_id AS orderItemId, oi.order_id AS orderId,
+            oi.product_id AS productId, oi.seller_id AS sellerId,
+            oi.order_price AS orderPrice, oi.item_status AS itemStatus,
+            p.title AS productTitle
+        FROM order_item oi
+                 JOIN orders o ON oi.order_id = o.order_id
+                 JOIN product p ON oi.product_id = p.product_id
+        WHERE oi.order_item_id = #{orderItemId}
+          AND o.buyer_id = #{buyerId}
+          AND o.order_status = 'PAID'
+    </select>
+
+    <!-- 2. PAID 상태일 때만 CONFIRMED로 변경 (중복 실행 방지) -->
+    <update id="updateOrderItemStatusToConfirmed">
+        UPDATE order_item
+        SET item_status = 'CONFIRMED'
+        WHERE order_item_id = #{orderItemId}
+          AND item_status = 'PAID'
+    </update>
+
+    <!-- 3. 정산 내역 INSERT -->
+    <insert id="insertSettlement" parameterType="com.kobo.kobo.dto.SettlementDTO"
+            useGeneratedKeys="true" keyProperty="settlementId">
+        INSERT INTO settlement (
+            order_item_id, seller_id, gross_amount, fee_amount,
+            net_amount, payout_status, settled_at
+        ) VALUES (
+                     #{orderItemId}, #{sellerId}, #{grossAmount}, #{feeAmount},
+                     #{netAmount}, #{payoutStatus}, NOW()
+                 )
+    </insert>
+
+    <!-- 4. 크리에이터 보유 수익(creator_balance) 증가 -->
+    <update id="addCreatorBalance">
+        UPDATE member
+        SET creator_balance = creator_balance + #{netAmount}
+        WHERE member_id = #{sellerId}
+    </update>
+
+    <!-- 5. 크리에이터 정산 내역 조회 -->
+    <select id="selectSettlementsBySellerId" resultType="com.kobo.kobo.dto.SettlementDTO">
+        SELECT
+            s.settlement_id AS settlementId, s.order_item_id AS orderItemId,
+            s.seller_id AS sellerId, s.gross_amount AS grossAmount,
+            s.fee_amount AS feeAmount, s.net_amount AS netAmount,
+            -- 환불로 되돌려진 정산은 상태를 REVERSED 로 보여줌
+            CASE WHEN s.reversed_at IS NULL THEN s.payout_status ELSE 'REVERSED' END AS payoutStatus,
+            s.settled_at AS settledAt,
+            p.title AS productTitle, m.nickname AS buyerNickname,
+            o.ordered_at AS orderedAt
+        FROM settlement s
+                 JOIN order_item oi ON s.order_item_id = oi.order_item_id
+                 JOIN orders o ON oi.order_id = o.order_id
+                 JOIN product p ON oi.product_id = p.product_id
+                 JOIN member m ON o.buyer_id = m.member_id
+        WHERE s.seller_id = #{sellerId}
+        ORDER BY s.settled_at DESC
+    </select>
+
+    <!-- 6. 크리에이터 정산 가능 잔액 조회 -->
+    <select id="selectCreatorBalance" resultType="int">
+        SELECT COALESCE(creator_balance, 0)
+        FROM member
+        WHERE member_id = #{sellerId}
+    </select>
+
+    <!-- 7. 환불 대상 주문의 유효한 정산들 -->
+    <select id="selectActiveSettlementsByOrder" resultType="com.kobo.kobo.dto.SettlementDTO">
+        SELECT s.settlement_id AS settlementId, s.order_item_id AS orderItemId, s.seller_id AS sellerId,
+               s.gross_amount AS grossAmount, s.fee_amount AS feeAmount, s.net_amount AS netAmount
+        FROM settlement s
+                 JOIN order_item oi ON oi.order_item_id = s.order_item_id
+        WHERE oi.order_id = #{orderId}
+          AND s.reversed_at IS NULL
+    </select>
+
+    <!-- 8. 정산 되돌림 표시 (한 번만 성공) -->
+    <update id="markSettlementReversed">
+        UPDATE settlement SET reversed_at = NOW()
+        WHERE settlement_id = #{settlementId} AND reversed_at IS NULL
+    </update>
+
+    <!-- 9. 크리에이터 잔액 회수 -->
+    <update id="subtractCreatorBalance">
+        UPDATE member
+        SET creator_balance = creator_balance - #{amount}
+        WHERE member_id = #{sellerId}
+    </update>
+
+</mapper>

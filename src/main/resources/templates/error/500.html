@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('문제가 생겼어요 - Kobo', 'title.error')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!-- 500 (서버 오류) 오류 화면. Spring Boot 가 해당 상태 코드일 때 이 파일(error/500.html)을 자동으로 보여줌 -->
+<main th:replace="~{fragments/error_page :: page('500', 'err.500.title', 'err.500.desc')}"></main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

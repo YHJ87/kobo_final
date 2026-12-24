@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('문의 관리 - Kobo', 'title.adminInquiries')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!-- 문의 관리: 답변 대기는 먼저 온 순서로. 답변은 문의당 1번이고 등록하면 문의자에게 알림이 감 -->
+<main class="page container">
+    <div class="page-head">
+        <h1 class="page-title" data-i18n="ad.inquiriesTitle">문의 관리</h1>
+    </div>
+    <nav th:replace="~{fragments/admin_nav :: nav('inquiries')}"></nav>
+
+    <div th:if="${msgKey}" class="alert alert--success" role="status"><span th:data-i18n="${msgKey}">처리했어요.</span></div>
+    <div th:if="${errorKey}" class="alert alert--danger" role="alert"><span th:data-i18n="${errorKey}">처리하지 못했어요.</span></div>
+
+    <form th:action="@{/admin/inquiries}" method="get" class="filter-bar" role="search">
+        <input type="search" name="q" class="input" th:value="${result.q}" maxlength="50"
+               placeholder="제목, 닉네임 또는 이메일" data-i18n-placeholder="ad.searchInquiry">
+        <select name="status" class="select" data-autosubmit data-i18n-aria-label="ad.statusFilter" aria-label="상태">
+            <option value="OPEN" th:selected="${result.filter == 'OPEN'}" data-i18n="inq.status.OPEN">답변 대기</option>
+            <option value="ANSWERED" th:selected="${result.filter == 'ANSWERED'}" data-i18n="inq.status.ANSWERED">답변 완료</option>
+            <option value="ALL" th:selected="${result.filter == 'ALL'}" data-i18n="ad.allStatus">모든 상태</option>
+        </select>
+        <button type="submit" class="btn btn-sm" data-i18n="prod.searchBtn">검색</button>
+    </form>
+
+    <p class="result-info"><span class="result-info__count"><strong th:text="${#numbers.formatInteger(result.totalCount, 0, 'COMMA')}">0</strong><span data-i18n="prod.countUnit">개</span></span></p>
+
+    <div class="order-list">
+        <article th:each="q : ${result.items}" class="order-card inq-card">
+            <header class="order-card__head">
+                <div class="order-card__no">
+                    <strong th:text="${q.memberNickname}">닉네임</strong>
+                    <span class="meta" th:text="${q.memberEmail}">email</span>
+                    <span class="meta" th:text="${#temporals.format(q.createdAt, 'yyyy-MM-dd HH:mm')}">2026-01-01 12:00</span>
+                </div>
+                <div class="order-card__badges">
+                    <span class="badge" th:attr="data-i18n='inq.cat.' + ${q.category}" th:text="${q.category}">ACCOUNT</span>
+                    <span class="badge" th:classappend="${q.status == 'ANSWERED'} ? 'badge--ok' : 'badge--warn'"
+                          th:attr="data-i18n='inq.status.' + ${q.status}" th:text="${q.status}">OPEN</span>
+                </div>
+            </header>
+            <div class="inq-card__body">
+                <h2 class="inq-card__title" th:text="${q.title}">제목</h2>
+                <p class="inq-text" th:text="${q.content}">내용</p>
+
+                <!-- 답변 완료: 등록한 답변 표시 -->
+                <div th:if="${q.status == 'ANSWERED'}" class="inq-answer inq-answer--inline">
+                    <p class="inq-answer__head"><span data-i18n="inq.answerTitle">관리자 답변</span>
+                        <span class="meta"><span th:text="${q.answeredByNickname}">관리자</span> · <span th:text="${#temporals.format(q.answeredAt, 'yyyy-MM-dd HH:mm')}">2026-01-01 12:00</span></span></p>
+                    <p class="inq-text" th:text="${q.answer}">답변</p>
+                </div>
+
+                <!-- 답변 대기: 답변 입력 (등록하면 수정할 수 없음) -->
+                <form th:if="${q.status == 'OPEN'}" th:action="@{/admin/inquiries/{id}/answer(id=${q.inquiryId})}" method="post" class="inq-answer-form" data-confirm="ad.confirmAnswer">
+                    <input type="hidden" name="back" th:value="${'?q=' + (result.q != null ? #uris.escapeQueryParam(result.q) : '') + '&status=' + result.filter + '&page=' + result.page}">
+                    <textarea name="answer" class="textarea" rows="4" maxlength="2000" required
+                              placeholder="답변을 입력하세요" data-i18n-placeholder="ad.answerPh" data-i18n-aria-label="ad.answerPh" aria-label="답변"></textarea>
+                    <button type="submit" class="btn btn-primary" data-i18n="ad.answerGo">답변 등록</button>
+                </form>
+            </div>
+        </article>
+
+        <p th:if="${#lists.isEmpty(result.items)}" class="order-list__empty" data-i18n="ad.empty">조건에 맞는 항목이 없어요.</p>
+    </div>
+
+    <nav th:replace="~{fragments/admin_pager :: pager(${result}, '/admin/inquiries')}"></nav>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

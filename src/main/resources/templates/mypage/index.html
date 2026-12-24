@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('마이페이지 - Kobo', 'title.mypage')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!-- 프로필 헤더가 넓게 보이도록 중간 폭(880px) 컨테이너를 씀 -->
+<main class="page container container--md">
+
+    <!-- 프로필 저장 후 안내. 문구를 서버가 아니라 화면 사전(pf.saved)에서 가져와서 일본어로도 나옴 -->
+    <div th:if="${profileSaved}" class="alert alert--success" role="status">
+        <span data-i18n="pf.saved">프로필을 저장했어요.</span>
+    </div>
+    <div th:if="${msg}" class="alert alert--success" role="status">
+        <span th:text="${msg}"></span>
+    </div>
+
+    <!-- 프로필 헤더 (크레페 스타일): 헤더 색 배경 → 겹쳐 놓은 프로필 사진 → 닉네임 → 소개글
+         - 헤더 색은 회원이 고른 값(coverColor)을 CSS 클래스로 연결. 값이 없으면 딸기색
+         - 이메일은 본인에게만 보이는 마이페이지라 그대로 보여줌 -->
+    <section class="pf" aria-labelledby="pfName">
+        <div class="pf__cover" th:classappend="'pf__cover--' + ${member.coverColor != null ? member.coverColor : 'strawberry'}" aria-hidden="true"></div>
+
+        <div class="pf__body">
+            <th:block th:replace="~{fragments/avatar :: avatar(${member.nickname}, ${member.profileImage}, 'avatar--xl pf__avatar')}"></th:block>
+
+            <div class="pf__actions">
+                <a th:href="@{/mypage/profile}" class="btn btn-sm" data-i18n="pf.edit">프로필 수정</a>
+            </div>
+
+            <h1 id="pfName" class="pf__name">
+                <span th:text="${member.nickname}">닉네임</span>
+                <span th:if="${member.role == 'ROLE_CREATOR'}" class="badge badge--ink" data-i18n="mypage.creatorBadge">크리에이터</span>
+                <span th:unless="${member.role == 'ROLE_CREATOR'}" class="badge" data-i18n="mypage.memberBadge">일반 회원</span>
+            </h1>
+
+            <!-- 소개글: 줄바꿈은 CSS(white-space: pre-line)로 살리고, th:text 라서 HTML 은 자동으로 무해하게 처리됨 -->
+            <p th:if="${member.bio != null and !#strings.isEmpty(member.bio)}" class="pf__bio" th:text="${member.bio}">소개글</p>
+            <p th:unless="${member.bio != null and !#strings.isEmpty(member.bio)}" class="pf__bio pf__bio--empty">
+                <span data-i18n="pf.bioEmpty">아직 소개글이 없어요.</span>
+                <a th:href="@{/mypage/profile}" class="pf__link" data-i18n="pf.bioEmptyCta">소개글 쓰러 가기</a>
+            </p>
+
+            <p class="pf__meta">
+                <span th:text="${member.email}">user@example.com</span>
+                <span class="pf__dot" aria-hidden="true">·</span>
+                <span><span data-i18n="pf.joined">가입일</span> <span th:text="${#temporals.format(member.createdAt, 'yyyy.MM.dd')}">2026.01.01</span></span>
+            </p>
+        </div>
+    </section>
+
+    <!-- 잔액 카드 -->
+    <section class="card section-gap">
+        <div class="stat-grid">
+            <div class="stat stat--butter">
+                <span class="stat__label" data-i18n="mypage.pointBalance">보유 포인트</span>
+                <p class="stat__value"><span th:text="${#numbers.formatInteger(member.pointBalance, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.point">P</span></p>
+                <p class="stat__hint" data-i18n="mypage.pointHint">작품을 살 때 사용할 수 있어요</p>
+                <!-- 포인트 충전 -->
+                <a th:href="@{/points/charge}" class="btn btn-sm stat__cta" data-i18n="mypage.chargeBtn">포인트 충전하기</a>
+            </div>
+            <div th:if="${member.role == 'ROLE_CREATOR'}" class="stat stat--mint">
+                <span class="stat__label" data-i18n="mypage.creatorBalance">정산 가능 수익</span>
+                <p class="stat__value"><span th:text="${#numbers.formatInteger(member.creatorBalance, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.won">원</span></p>
+            </div>
+        </div>
+    </section>
+
+    <!-- 일반 회원: 크리에이터 신청 상태별 안내 -->
+    <div th:if="${member.role != 'ROLE_CREATOR'}" class="section-gap">
+
+        <!-- 1) 심사 대기 중 (PENDING) -->
+        <section th:if="${creatorApp != null and creatorApp.status == 'PENDING'}" class="notice notice--warn">
+            <span class="badge badge--warn" data-i18n="mypage.pendingBadge">심사 중</span>
+            <h2 data-i18n="mypage.pendingTitle">크리에이터 신청을 검토하고 있어요</h2>
+            <p class="meta" data-i18n="mypage.pendingDesc">승인이 완료되면 작품을 등록하고 판매할 수 있어요.</p>
+            <div class="info-list">
+                <p><span class="meta-label" data-i18n="mypage.appliedAt">신청 일시</span><span th:text="${#temporals.format(creatorApp.appliedAt, 'yyyy-MM-dd HH:mm')}"></span></p>
+                <p><span class="meta-label" data-i18n="mypage.settlementAccount">정산 계좌</span><span th:text="${creatorApp.bankName} + ' ' + ${creatorApp.accountNumber}"></span></p>
+            </div>
+        </section>
+
+        <!-- 2) 미신청 또는 반려됨 (REJECTED) -->
+        <section th:if="${creatorApp == null or creatorApp.status == 'REJECTED'}" class="notice notice--plain">
+            <p th:if="${creatorApp != null and creatorApp.status == 'REJECTED'}" class="notice__warning" data-i18n="mypage.rejectedNotice">
+                이전 신청이 반려됐어요. 계좌와 포트폴리오 정보를 확인하고 다시 신청해 주세요.
+            </p>
+            <h2 data-i18n="mypage.applyPromoTitle">크리에이터로 활동해 보세요</h2>
+            <p class="meta" data-i18n="mypage.applyPromoDesc">캐릭터, 배경, 의상 같은 일러스트 소재를 직접 등록하고 판매 수익을 정산받을 수 있어요.</p>
+            <a th:href="@{/mypage/creator/apply}" class="btn btn-primary" data-i18n="mypage.applyBtn">크리에이터 신청하기</a>
+        </section>
+    </div>
+
+    <div th:if="${errorKey}" class="alert alert--danger" role="alert"><span th:data-i18n="${errorKey}">처리하지 못했어요.</span></div>
+
+    <!-- 크리에이터: 정산 계좌 요약 & 크리에이터 메뉴 -->
+    <section th:if="${member.role == 'ROLE_CREATOR'}" class="card section-gap">
+        <h2 class="card__title" data-i18n="mypage.creatorInfoTitle">크리에이터 정보</h2>
+        <div th:if="${creatorApp != null}" class="info-list">
+            <p><span class="meta-label" data-i18n="mypage.accountLabel">정산 계좌</span><span th:text="${creatorApp.bankName} + ' ' + ${creatorApp.accountNumber}">은행 계좌</span></p>
+            <p th:if="${creatorApp.portfolioUrl != null and !creatorApp.portfolioUrl.isEmpty()}">
+                <span class="meta-label" data-i18n="mypage.portfolioLabel">포트폴리오</span><a th:href="${creatorApp.portfolioUrl}" target="_blank" rel="noopener noreferrer" class="link" th:text="${creatorApp.portfolioUrl}">URL</a>
+            </p>
+        </div>
+
+        <div class="actions">
+            <a th:href="@{/creator/products/new}" class="btn btn-primary" data-i18n="mypage.newProductBtn">새 작품 등록</a>
+            <a th:href="@{/creator/products}" class="btn" data-i18n="mypage.manageProductsBtn">내 작품 관리</a>
+            <!-- 수익·정산 내역 -->
+            <a th:href="@{/creator/settlements}" class="btn" data-i18n="mypage.settlementBtn">수익·정산 내역</a>
+            <!-- 다른 사람에게 보이는 내 프로필 -->
+            <a th:href="@{/creators/{id}(id=${member.memberId})}" class="btn" data-i18n="mypage.publicProfileBtn">내 공개 프로필 보기</a>
+        </div>
+    </section>
+
+    <!-- 회원 탈퇴 (관리자 계정은 숨김). 눌러서 펼치면 비밀번호 확인 칸이 나옴 -->
+    <section th:if="${member.role != 'ROLE_ADMIN'}" class="card section-gap withdraw">
+        <details>
+            <summary class="withdraw__summary" data-i18n="wd.title">회원 탈퇴</summary>
+            <p class="meta" data-i18n="wd.desc">탈퇴하면 계정과 개인정보가 삭제되고 다시 복구할 수 없어요. 구매 내역은 법령에 따라 익명으로 보관돼요. 보유 포인트는 사라지며, 크리에이터라면 올린 작품이 모두 삭제돼요(이미 구매한 분은 계속 받을 수 있어요). 정산 잔액이 남아 있거나 지급 요청이 처리 중이면 탈퇴할 수 없어요.</p>
+            <form th:action="@{/mypage/withdraw}" method="post" class="withdraw__form" data-confirm="wd.confirm">
+                <label class="field">
+                    <span class="field__label" data-i18n="wd.pwLabel">비밀번호 확인</span>
+                    <input type="password" name="password" class="input" required autocomplete="current-password">
+                </label>
+                <button type="submit" class="btn btn-danger" data-i18n="wd.go">탈퇴하기</button>
+            </form>
+        </details>
+    </section>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

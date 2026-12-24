@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!--
+    프로필 수정 화면 (크레페 스타일 프로필의 편집 화면)
+      - 위쪽 미리보기: 헤더 색·사진·닉네임·소개글이 입력하는 대로 바로 바뀜 (kobo-profile.js)
+      - 사진은 multipart 로 올라가고, 서버(ProfileService)가 파일 종류와 크기를 다시 확인
+-->
+<head th:replace="~{fragments/head :: head('프로필 수정 - Kobo', 'title.profileEdit')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<main class="page container container--md">
+    <h1 class="page-title" data-i18n="pf.editTitle">프로필 수정</h1>
+    <p class="lead" data-i18n="pf.editLead">프로필 사진, 닉네임, 소개글, 헤더 색을 바꿀 수 있어요.</p>
+
+    <!-- 저장 실패: errorKey 는 화면 문구 키 (닉네임 중복, 사진 형식 등) -->
+    <div th:if="${errorKey}" class="alert alert--danger" role="alert">
+        <span th:data-i18n="${errorKey}">저장 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.</span>
+    </div>
+
+    <form th:action="@{/mypage/profile}" th:object="${profileForm}" method="post" enctype="multipart/form-data"
+          class="pf-edit" id="profileForm" novalidate>
+
+        <!-- 미리보기: 마이페이지 헤더와 같은 모양 -->
+        <section class="pf pf--preview" aria-hidden="true">
+            <div id="pfPreviewCover" class="pf__cover" th:classappend="'pf__cover--' + *{coverColor != null ? coverColor : 'strawberry'}"></div>
+            <div class="pf__body">
+                <th:block th:replace="~{fragments/avatar :: avatar(${member.nickname}, ${member.profileImage}, 'avatar--xl pf__avatar')}"></th:block>
+                <h2 class="pf__name"><span id="pfPreviewName" th:text="*{nickname}">닉네임</span></h2>
+                <p id="pfPreviewBio" class="pf__bio" th:text="*{bio}"></p>
+            </div>
+        </section>
+
+        <div class="card pf-edit__card">
+
+            <!-- 프로필 사진 -->
+            <div class="field">
+                <span class="label" data-i18n="pf.photoLabel">프로필 사진</span>
+                <div class="pf-photo">
+                    <label class="btn btn-sm" for="profileImageFile" data-i18n="pf.photoPick">사진 선택</label>
+                    <input type="file" id="profileImageFile" name="profileImageFile" class="sr-only"
+                           accept="image/jpeg,image/png,image/webp,image/gif">
+                    <label th:if="${member.profileImage != null}" class="pf-check">
+                        <input type="checkbox" th:field="*{removeImage}">
+                        <span data-i18n="pf.photoRemove">현재 사진 삭제</span>
+                    </label>
+                </div>
+                <p class="field__hint" data-i18n="pf.photoHint">JPG, PNG, WEBP, GIF · 2MB 이하</p>
+                <p class="field__error" id="photoError" hidden data-i18n="pf.err.imageSize">사진은 2MB 이하만 올릴 수 있어요.</p>
+            </div>
+
+            <!-- 헤더 색 -->
+            <fieldset class="field pf-fieldset">
+                <legend class="label" data-i18n="pf.coverLabel">헤더 색상</legend>
+                <div class="swatches">
+                    <label class="swatch" th:each="c : ${ {'strawberry','butter','mint','lilac'} }">
+                        <input type="radio" name="coverColor" th:value="${c}" th:checked="${profileForm.coverColor == c}" class="swatch__input">
+                        <span class="swatch__dot" th:classappend="'swatch__dot--' + ${c}"></span>
+                        <span class="swatch__name"  th:data-i18n="'pf.color.' + ${c}" th:text="${c}">딸기</span>
+                    </label>
+                </div>
+            </fieldset>
+
+            <!-- 닉네임 -->
+            <div class="field">
+                <label for="nickname" class="label is-required" data-i18n="pf.nickLabel">닉네임</label>
+                <input type="text" id="nickname" th:field="*{nickname}" class="input" maxlength="15" autocomplete="nickname">
+                <p class="field__hint" data-i18n="pf.nickHint">2~15자로 입력해 주세요.</p>
+                <p th:if="${#fields.hasErrors('nickname')}" class="field__error" data-i18n="pf.err.nickname">닉네임은 2자 이상 15자 이하로 입력해 주세요.</p>
+            </div>
+
+            <!-- 소개글 -->
+            <div class="field">
+                <label for="bio" class="label" data-i18n="pf.bioLabel">소개글</label>
+                <textarea id="bio" th:field="*{bio}" class="textarea pf-bio-input" rows="4" maxlength="150"
+                          placeholder="나를 소개해 보세요." data-i18n-placeholder="pf.bioPlaceholder"></textarea>
+                <p class="field__hint pf-count"><span id="bioCount">0</span>/150</p>
+                <p th:if="${#fields.hasErrors('bio')}" class="field__error" data-i18n="pf.err.bio">소개글은 150자 이하로 입력해 주세요.</p>
+            </div>
+
+            <!-- 이메일: 로그인 아이디라서 여기서는 바꿀 수 없고 보여주기만 함 -->
+            <div class="field">
+                <span class="label" data-i18n="pf.emailLabel">이메일</span>
+                <p class="pf-readonly" th:text="${member.email}">user@example.com</p>
+                <p class="field__hint" data-i18n="pf.emailHint">이메일은 바꿀 수 없어요.</p>
+            </div>
+        </div>
+
+        <div class="actions">
+            <a th:href="@{/mypage}" class="btn btn--grow-1" data-i18n="pf.cancel">취소</a>
+            <button type="submit" class="btn btn-primary btn--grow-2" data-i18n="pf.save">저장하기</button>
+        </div>
+    </form>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+<script th:src="@{/js/kobo-profile.js}" defer></script>
+</body>
+</html>

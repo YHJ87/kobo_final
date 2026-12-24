@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('알림 - Kobo', 'title.notifications')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!--
+    알림 목록
+      - 신작 알림: 내가 팔로우한 크리에이터가 새 작품을 올림 (모든 회원)
+      - 판매 알림: 내 작품이 판매됨 (크리에이터)
+    알림을 누르면 읽음 처리되고 그 작품으로 이동. 문구는 한/일을 같이 넣어 두고 현재 언어만 보여줘요(t-ko / t-ja)
+    작품 제목도 한/일 제목 중 현재 언어에 맞는 쪽을 보여줌
+-->
+<main class="page container container--sm">
+    <div class="page-head">
+        <h1 class="page-title" data-i18n="nt.title">알림</h1>
+        <form th:if="${!#lists.isEmpty(notifications)}" th:action="@{/notifications/read-all}" method="post">
+            <button type="submit" class="btn btn-sm" data-i18n="nt.readAll">모두 읽음으로 표시</button>
+        </form>
+    </div>
+
+    <ul th:if="${!#lists.isEmpty(notifications)}" class="notice-list">
+        <li th:each="n : ${notifications}">
+            <a th:href="@{/notifications/{id}(id=${n.notificationId})}" class="notice-item" th:classappend="${n.read ? '' : 'is-unread'}">
+                <span class="notice-item__dot" aria-hidden="true"></span>
+                <span class="notice-item__body">
+                    <!-- 신작: 'OO님의 신작 「제목」이 올라옴' -->
+                    <span th:if="${n.type == 'NEW_PRODUCT'}" class="notice-item__text">
+                        <span class="t-ko"><strong th:text="${n.sellerNickname}">닉네임</strong>님의 신작 「<span th:text="${n.productTitle}">제목</span>」이 올라왔어요</span>
+                        <span class="t-ja"><strong th:text="${n.sellerNickname}">ニックネーム</strong>さんの新作「<span th:text="${#strings.isEmpty(n.productTitleJa) ? n.productTitle : n.productTitleJa}">タイトル</span>」が公開されました</span>
+                    </span>
+                    <!-- 판매: '「제목」이 판매됨' -->
+                    <span th:if="${n.type == 'SALE'}" class="notice-item__text">
+                        <span class="t-ko">「<span th:text="${n.productTitle}">제목</span>」이 판매됐어요 🎉</span>
+                        <span class="t-ja">「<span th:text="${#strings.isEmpty(n.productTitleJa) ? n.productTitle : n.productTitleJa}">タイトル</span>」が購入されました 🎉</span>
+                    </span>
+                    <!-- 지급 · 판매 중지 · 환불 알림 -->
+                    <span th:if="${n.type == 'PAYOUT_PAID'}" class="notice-item__text">
+                        <span class="t-ko">정산 지급이 완료됐어요 (<span th:text="${#numbers.formatInteger(n.amount != null ? n.amount : 0, 0, 'COMMA')}">0</span>원) 💸</span>
+                        <span class="t-ja">精算のお支払いが完了しました（<span th:text="${#numbers.formatInteger(n.amount != null ? n.amount : 0, 0, 'COMMA')}">0</span>ウォン）</span>
+                    </span>
+                    <span th:if="${n.type == 'PAYOUT_REJECTED'}" class="notice-item__text">
+                        <span class="t-ko">지급 신청이 반려됐어요 (<span th:text="${#numbers.formatInteger(n.amount != null ? n.amount : 0, 0, 'COMMA')}">0</span>원). 잔액은 그대로 돌려드렸어요</span>
+                        <span class="t-ja">お支払い申請が却下されました（<span th:text="${#numbers.formatInteger(n.amount != null ? n.amount : 0, 0, 'COMMA')}">0</span>ウォン）。残高は元に戻しました</span>
+                    </span>
+                    <span th:if="${n.type == 'REVIEW_HIDDEN'}" class="notice-item__text">
+                        <span class="t-ko">「<span th:text="${n.productTitle}">제목</span>」에 남기신 리뷰가 운영 정책에 따라 숨김 처리됐어요</span>
+                        <span class="t-ja">「<span th:text="${#strings.isEmpty(n.productTitleJa) ? n.productTitle : n.productTitleJa}">タイトル</span>」に投稿されたレビューが運営ポリシーにより非表示になりました</span>
+                    </span>
+                    <span th:if="${n.type == 'PRODUCT_BLOCKED'}" class="notice-item__text">
+                        <span class="t-ko">「<span th:text="${n.productTitle}">제목</span>」의 판매가 관리자에 의해 중지됐어요</span>
+                        <span class="t-ja">「<span th:text="${#strings.isEmpty(n.productTitleJa) ? n.productTitle : n.productTitleJa}">タイトル</span>」の販売が管理者により停止されました</span>
+                    </span>
+                    <span th:if="${n.type == 'SALE_REFUNDED'}" class="notice-item__text">
+                        <span class="t-ko">판매가 환불 처리되어 정산액 <span th:text="${#numbers.formatInteger(n.amount != null ? n.amount : 0, 0, 'COMMA')}">0</span>원이 회수됐어요</span>
+                        <span class="t-ja">販売が返金され、精算額<span th:text="${#numbers.formatInteger(n.amount != null ? n.amount : 0, 0, 'COMMA')}">0</span>ウォンが回収されました</span>
+                    </span>
+                    <span th:if="${n.type == 'INQUIRY_ANSWERED'}" class="notice-item__text">
+                        <span class="t-ko">문의에 관리자 답변이 도착했어요 💬</span>
+                        <span class="t-ja">お問い合わせに管理者からの回答が届きました</span>
+                    </span>
+                    <span th:if="${n.type == 'ORDER_REFUNDED'}" class="notice-item__text">
+                        <span class="t-ko">주문이 환불됐어요 (<span th:text="${#numbers.formatInteger(n.amount != null ? n.amount : 0, 0, 'COMMA')}">0</span>원)</span>
+                        <span class="t-ja">ご注文が返金されました（<span th:text="${#numbers.formatInteger(n.amount != null ? n.amount : 0, 0, 'COMMA')}">0</span>ウォン）</span>
+                    </span>
+                    <time class="notice-item__time" th:text="${#temporals.format(n.createdAt, 'yyyy.MM.dd HH:mm')}">2026.01.01 12:00</time>
+                </span>
+            </a>
+        </li>
+    </ul>
+
+    <div th:if="${#lists.isEmpty(notifications)}" class="empty">
+        <svg class="empty__mark" aria-hidden="true"><use href="#kobo-mark"/></svg>
+        <p data-i18n="nt.empty">아직 알림이 없어요.</p>
+        <p class="meta" data-i18n="nt.emptyHint">마음에 드는 크리에이터를 팔로우하면 신작이 올라올 때 알려드려요.</p>
+    </div>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/head :: head('Kobo - 크리에이터의 디지털 공방', 'title.home')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<main>
+    <!-- 히어로: 인라인 스타일 제거, 로고 마크 추가 -->
+    <section class="hero container">
+        <svg class="hero__mark" aria-hidden="true"><use href="#kobo-mark"/></svg>
+        <h1 class="hero__title" data-i18n="index.heroTitle">창작자의 디지털 공방, Kobo</h1>
+        <p class="hero__desc" data-i18n="index.heroDesc">캐릭터, 배경, 의상 같은 일러스트 소재를 자유롭게 사고팔고, 판매 수익은 정산받아요.</p>
+        <a th:href="@{/products}" class="btn btn-primary btn-lg" data-i18n="index.browseBtn">작품 둘러보기</a>
+    </section>
+
+    <!-- 카테고리 스티커: 처음 오는 사람에게 어떤 작품이 있는지 바로 보여줌 -->
+    <section class="container">
+        <div class="sticker-row">
+            <!-- 카테고리 스티커 4개 (캐릭터 / 배경 / 의상 / 기타) -->
+            <a th:href="@{/products(category='CHARACTER')}" class="sticker sticker--pink">
+                <svg class="sticker__icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <circle cx="24" cy="17" r="9"/><path d="M8 42c2-9 9-14 16-14s14 5 16 14"/>
+                </svg>
+                <span class="sticker__name" data-i18n="cat.CHARACTER">캐릭터</span>
+                <span class="sticker__desc" data-i18n="index.catCharacterDesc">나만의 캐릭터 일러스트</span>
+            </a>
+            <a th:href="@{/products(category='BACKGROUND')}" class="sticker sticker--mint">
+                <svg class="sticker__icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <path d="M4 38 17 18l8 12 6-8 13 16z"/><circle cx="36" cy="12" r="4"/>
+                </svg>
+                <span class="sticker__name" data-i18n="cat.BACKGROUND">배경</span>
+                <span class="sticker__desc" data-i18n="index.catBackgroundDesc">장면을 채워 주는 배경 소재</span>
+            </a>
+            <a th:href="@{/products(category='COSTUME')}" class="sticker sticker--butter">
+                <svg class="sticker__icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <path d="M17 8 6 14l5 9 5-3v20h16V20l5 3 5-9-11-6c-1 4-4 6-7 6s-6-2-7-6z"/>
+                </svg>
+                <span class="sticker__name" data-i18n="cat.COSTUME">의상</span>
+                <span class="sticker__desc" data-i18n="index.catCostumeDesc">캐릭터를 꾸며 주는 옷</span>
+            </a>
+            <a th:href="@{/products(category='OTHER')}" class="sticker sticker--lilac">
+                <svg class="sticker__icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <path d="M24 6l4 12 12 4-12 4-4 12-4-12-12-4 12-4z"/>
+                </svg>
+                <span class="sticker__name" data-i18n="cat.OTHER">기타</span>
+                <span class="sticker__desc" data-i18n="index.catOtherDesc">소품, 아이콘, 스티커, 이펙트</span>
+            </a>
+        </div>
+
+        <!-- 크리에이터 안내: 로그인하지 않았거나 일반 회원일 때만 보임 -->
+        <div class="creator-cta" sec:authorize="!hasAnyRole('CREATOR','ADMIN')">
+            <div>
+                <h2 data-i18n="index.creatorTitle">크리에이터이신가요?</h2>
+                <p data-i18n="index.creatorDesc">작품을 올리고 판매 수익을 정산받아 보세요. 신청 후 승인이 완료되면 바로 판매할 수 있어요.</p>
+            </div>
+            <a th:href="@{/mypage/creator/apply}" class="btn btn-ink" data-i18n="index.creatorBtn">크리에이터 신청하기</a>
+        </div>
+    </section>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

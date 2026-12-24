@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('비밀번호 재설정 - Kobo', 'title.reset')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!-- 메일 링크로 들어오는 새 비밀번호 입력 화면. 링크가 만료됐거나 이미 썼으면 안내만 보여줌 -->
+<main>
+    <section class="card auth-card">
+        <svg class="auth-card__mark" aria-hidden="true"><use href="#kobo-mark"/></svg>
+        <h1 class="auth-card__title" data-i18n="pr.resetTitle">새 비밀번호 설정</h1>
+
+        <div th:if="${errorKey}" class="alert alert--danger" role="alert"><span th:data-i18n="${errorKey}">오류</span></div>
+
+        <form th:if="${tokenValid}" th:action="@{/auth/reset}" method="post" class="form">
+            <input type="hidden" name="token" th:value="${token}">
+            <div class="field">
+                <label for="password" class="label" data-i18n="pr.newPw">새 비밀번호</label>
+                <input type="password" id="password" name="password" class="input" required minlength="4" maxlength="20" autocomplete="new-password"
+                       placeholder="4~20자" data-i18n-placeholder="pr.pwPlaceholder">
+            </div>
+            <div class="field">
+                <label for="passwordConfirm" class="label" data-i18n="pr.newPwConfirm">새 비밀번호 확인</label>
+                <input type="password" id="passwordConfirm" name="passwordConfirm" class="input" required minlength="4" maxlength="20" autocomplete="new-password">
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg btn-block" data-i18n="pr.resetBtn">비밀번호 바꾸기</button>
+        </form>
+
+        <div th:unless="${tokenValid}" class="stack">
+            <div th:unless="${errorKey}" class="alert alert--danger" role="alert"><span data-i18n="pr.err.invalid">링크가 만료됐거나 이미 사용했어요. 다시 요청해 주세요.</span></div>
+            <a th:href="@{/auth/forgot}" class="btn btn-primary btn-block" data-i18n="pr.again">재설정 링크 다시 받기</a>
+        </div>
+    </section>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

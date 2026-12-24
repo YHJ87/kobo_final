@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('공지 쓰기 - Kobo', 'title.adminNoticeForm')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!-- 공지 작성·수정. 일본어 칸은 비워도 돼요(비우면 한국어가 보임)
+     '상단 띠'를 켜면 끝나는 시각을 꼭 정해야 해요(잊고 계속 떠 있는 일을 막음). 실패하면 쓴 내용이 그대로 남음 -->
+<main class="page container">
+    <div class="page-head">
+        <h1 class="page-title" th:attr="data-i18n=${noticeId == null} ? 'ad.noticeNew' : 'ad.noticeEdit'">공지 쓰기</h1>
+    </div>
+    <nav th:replace="~{fragments/admin_nav :: nav('notices')}"></nav>
+
+    <div th:if="${errorKey}" class="alert alert--danger" role="alert"><span th:data-i18n="${errorKey}">저장하지 못했어요.</span></div>
+
+    <form th:action="${noticeId == null} ? @{/admin/notices} : @{/admin/notices/{id}(id=${noticeId})}" method="post" class="card inq-form ntc-form">
+        <div class="field">
+            <label for="ntAud" class="label" data-i18n="ntc.audLabel">대상</label>
+            <select id="ntAud" name="audience" class="select">
+                <option value="ALL" th:selected="${form.audience == 'ALL'}" data-i18n="ntc.aud.ALL">전체 유저</option>
+                <option value="USER" th:selected="${form.audience == 'USER'}" data-i18n="ntc.aud.USER">일반 회원</option>
+                <option value="CREATOR" th:selected="${form.audience == 'CREATOR'}" data-i18n="ntc.aud.CREATOR">크리에이터 전용</option>
+            </select>
+            <p class="meta" data-i18n="ntc.audHint">전체 유저는 로그인하지 않은 방문자도 볼 수 있어요. 일반 회원/크리에이터 전용은 해당 회원에게만 보여요.</p>
+        </div>
+        <div class="field">
+            <label for="ntTitleKo" class="label" data-i18n="ntc.titleKo">제목 (한국어)</label>
+            <input id="ntTitleKo" type="text" name="titleKo" class="input" maxlength="100" required th:value="${form.titleKo}">
+        </div>
+        <div class="field">
+            <label for="ntTitleJa" class="label" data-i18n="ntc.titleJa">제목 (일본어, 선택)</label>
+            <input id="ntTitleJa" type="text" name="titleJa" class="input" maxlength="100" th:value="${form.titleJa}">
+        </div>
+        <div class="field">
+            <label for="ntContentKo" class="label" data-i18n="ntc.contentKo">내용 (한국어)</label>
+            <textarea id="ntContentKo" name="contentKo" class="textarea" rows="8" maxlength="5000" required th:text="${form.contentKo}"></textarea>
+        </div>
+        <div class="field">
+            <label for="ntContentJa" class="label" data-i18n="ntc.contentJa">내용 (일본어, 선택)</label>
+            <textarea id="ntContentJa" name="contentJa" class="textarea" rows="8" maxlength="5000" th:text="${form.contentJa}"></textarea>
+            <p class="meta" data-i18n="ntc.jaHint">비우면 일본어 화면에서도 한국어가 보여요. (최대 5,000자)</p>
+        </div>
+
+        <div class="field ntc-checks">
+            <label class="check"><input type="checkbox" name="published" value="true" th:checked="${form.published}"> <span data-i18n="ntc.optPublished">바로 공개</span></label>
+            <label class="check"><input type="checkbox" name="pinned" value="true" th:checked="${form.pinned}"> <span data-i18n="ntc.optPinned">목록 맨 위에 고정</span></label>
+            <label class="check"><input type="checkbox" name="showBanner" value="true" th:checked="${form.showBanner}"> <span data-i18n="ntc.optBanner">상단 알림 띠로도 보여주기</span></label>
+        </div>
+
+        <fieldset class="ntc-banner">
+            <legend data-i18n="ntc.bannerLegend">상단 알림 띠 설정 (띠를 켰을 때만 적용)</legend>
+            <div class="field">
+                <label for="ntLevel" class="label" data-i18n="ntc.level">종류</label>
+                <select id="ntLevel" name="bannerLevel" class="select">
+                    <option value="INFO" th:selected="${form.bannerLevel != 'WARN'}" data-i18n="ntc.level.INFO">일반 안내</option>
+                    <option value="WARN" th:selected="${form.bannerLevel == 'WARN'}" data-i18n="ntc.level.WARN">중요 (점검·장애 등)</option>
+                </select>
+            </div>
+            <div class="ntc-banner__dates">
+                <div class="field">
+                    <label for="ntStart" class="label" data-i18n="ntc.bannerStart">시작 (비우면 지금)</label>
+                    <input id="ntStart" type="datetime-local" name="bannerStart" class="input" th:value="${form.bannerStart != null ? #temporals.format(form.bannerStart, 'yyyy-MM-dd') + 'T' + #temporals.format(form.bannerStart, 'HH:mm') : ''}">
+                </div>
+                <div class="field">
+                    <label for="ntEnd" class="label" data-i18n="ntc.bannerEnd">종료 (띠를 켜면 필수)</label>
+                    <input id="ntEnd" type="datetime-local" name="bannerEnd" class="input" th:value="${form.bannerEnd != null ? #temporals.format(form.bannerEnd, 'yyyy-MM-dd') + 'T' + #temporals.format(form.bannerEnd, 'HH:mm') : ''}">
+                </div>
+            </div>
+        </fieldset>
+
+        <div class="form-actions">
+            <a th:href="@{/admin/notices}" class="btn" data-i18n="inq.cancel">취소</a>
+            <button type="submit" class="btn btn-primary" data-i18n="ntc.save">저장</button>
+        </div>
+    </form>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- 1:1 문의 -->
+<mapper namespace="com.kobo.kobo.mapper.InquiryMapper">
+
+    <insert id="insert">
+        INSERT INTO inquiry (member_id, category, title, content)
+        VALUES (#{memberId}, #{category}, #{title}, #{content})
+    </insert>
+
+    <select id="countOpenByMember" resultType="int">
+        SELECT COUNT(*) FROM inquiry WHERE member_id = #{memberId} AND status = 'OPEN'
+    </select>
+
+    <sql id="inquiryColumns">
+        i.inquiry_id, i.member_id, m.nickname AS member_nickname, m.email AS member_email,
+        i.category, i.title, i.content, i.status, i.answer, am.nickname AS answered_by_nickname,
+        i.answered_at, i.created_at
+    </sql>
+
+    <select id="findByMember" resultType="com.kobo.kobo.dto.InquiryDTO">
+        SELECT <include refid="inquiryColumns"/>
+        FROM inquiry i
+                 JOIN member m ON m.member_id = i.member_id
+                 LEFT JOIN member am ON am.member_id = i.answered_by
+        WHERE i.member_id = #{memberId}
+        ORDER BY i.created_at DESC, i.inquiry_id DESC
+        LIMIT 100
+    </select>
+
+    <select id="findOwned" resultType="com.kobo.kobo.dto.InquiryDTO">
+        SELECT <include refid="inquiryColumns"/>
+        FROM inquiry i
+                 JOIN member m ON m.member_id = i.member_id
+                 LEFT JOIN member am ON am.member_id = i.answered_by
+        WHERE i.inquiry_id = #{inquiryId} AND i.member_id = #{memberId}
+    </select>
+
+    <update id="answer">
+        UPDATE inquiry
+        SET status = 'ANSWERED', answer = #{answer}, answered_by = #{adminId}, answered_at = NOW()
+        WHERE inquiry_id = #{inquiryId} AND status = 'OPEN'
+    </update>
+
+    <select id="findMemberId" resultType="long">
+        SELECT member_id FROM inquiry WHERE inquiry_id = #{inquiryId}
+    </select>
+
+    <!-- 관리자 목록: 답변 대기는 오래된 것부터(먼저 온 순서), 답변 완료는 최근 것부터 -->
+    <sql id="inquiryWhere">
+        WHERE 1 = 1
+        <if test="status != null and status != 'ALL'">
+            AND i.status = #{status}
+        </if>
+        <if test="pattern != null">
+            AND (i.title LIKE #{pattern} ESCAPE '!' OR m.nickname LIKE #{pattern} ESCAPE '!' OR m.email LIKE #{pattern} ESCAPE '!')
+        </if>
+    </sql>
+
+    <select id="search" resultType="com.kobo.kobo.dto.InquiryDTO">
+        SELECT <include refid="inquiryColumns"/>
+        FROM inquiry i
+                 JOIN member m ON m.member_id = i.member_id
+                 LEFT JOIN member am ON am.member_id = i.answered_by
+        <include refid="inquiryWhere"/>
+        ORDER BY CASE i.status WHEN 'OPEN' THEN 0 ELSE 1 END,
+                 CASE i.status WHEN 'OPEN' THEN i.created_at END ASC,
+                 i.created_at DESC, i.inquiry_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="int">
+        SELECT COUNT(*)
+        FROM inquiry i
+                 JOIN member m ON m.member_id = i.member_id
+        <include refid="inquiryWhere"/>
+    </select>
+
+</mapper>

@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('회원 상세 - Kobo', 'title.adminMemberDetail')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!-- 회원 상세: 한 사람의 활동을 한곳에서 (요약 · 최근 주문 · 작품 · 문의 · 리뷰 · 관리자 작업 기록)
+     정지/해제는 여기서도 할 수 있음. 비밀번호 같은 민감한 값은 보여주지 않음 -->
+<main class="page container">
+    <div class="page-head">
+        <h1 class="page-title" th:text="${m.nickname}">닉네임</h1>
+        <a th:href="@{/admin/members}" class="btn btn-sm" data-i18n="md.back">← 회원 목록</a>
+    </div>
+    <nav th:replace="~{fragments/admin_nav :: nav('members')}"></nav>
+
+    <div th:if="${msgKey}" class="alert alert--success" role="status"><span th:data-i18n="${msgKey}">처리했어요.</span></div>
+    <div th:if="${errorKey}" class="alert alert--danger" role="alert"><span th:data-i18n="${errorKey}">처리하지 못했어요.</span></div>
+
+    <!-- 기본 정보 -->
+    <section class="card md-head">
+        <div class="md-head__main">
+            <div class="md-head__badges">
+                <span class="badge" th:classappend="${m.role == 'ROLE_ADMIN' ? 'badge--role-admin' : (m.role == 'ROLE_CREATOR' ? 'badge--role-creator' : 'badge--role-user')}"
+                      th:attr="data-i18n='ad.role.' + ${m.role}" th:text="${m.role}">ROLE</span>
+                <span th:if="${m.status == 'SUSPENDED'}" class="badge badge--danger" data-i18n="ad.mstatus.SUSPENDED">정지</span>
+                <span th:if="${m.status == 'WITHDRAWN'}" class="badge" data-i18n="ad.mstatus.WITHDRAWN">탈퇴</span>
+                <span th:if="${m.status == null or m.status == 'ACTIVE'}" class="badge badge--ok" data-i18n="md.active">정상</span>
+            </div>
+            <p class="md-head__email" th:text="${m.email}">email</p>
+            <p class="meta">
+                <span data-i18n="ad.colJoined">가입일</span>
+                <span th:text="${#temporals.format(m.createdAt, 'yyyy-MM-dd HH:mm')}">2026-01-01 12:00</span>
+                <span th:if="${m.withdrawnAt != null}">· <span data-i18n="md.withdrawnAt">탈퇴일</span> <span th:text="${#temporals.format(m.withdrawnAt, 'yyyy-MM-dd')}">2026-01-01</span></span>
+            </p>
+            <p th:if="${m.status == 'SUSPENDED' and m.suspendedReason != null}" class="md-head__reason">
+                <span class="meta" data-i18n="md.suspendReason">정지 사유</span> <span th:text="${m.suspendedReason}">사유</span>
+            </p>
+        </div>
+        <div class="md-head__actions">
+            <a th:if="${m.role == 'ROLE_CREATOR'}" th:href="@{/creators/{id}(id=${m.memberId})}" class="btn btn-sm" data-i18n="md.publicProfile">공개 프로필</a>
+            <details th:if="${m.role != 'ROLE_ADMIN' and (m.status == null or m.status == 'ACTIVE')}" class="inline-action">
+                <summary class="btn btn-sm btn-danger" data-i18n="ad.suspend">정지</summary>
+                <form th:action="@{/admin/members/{id}/suspend(id=${m.memberId})}" method="post" class="inline-action__form" data-confirm="ad.confirmSuspend">
+                    <input type="hidden" name="to" value="detail">
+                    <input type="text" name="reason" class="input" maxlength="200" required
+                           placeholder="정지 사유" data-i18n-placeholder="ad.suspendReasonPh" data-i18n-aria-label="ad.suspendReasonPh" aria-label="정지 사유">
+                    <button type="submit" class="btn btn-sm btn-danger" data-i18n="ad.suspendGo">정지 처리</button>
+                </form>
+            </details>
+            <form th:if="${m.status == 'SUSPENDED'}" th:action="@{/admin/members/{id}/unsuspend(id=${m.memberId})}" method="post">
+                <input type="hidden" name="to" value="detail">
+                <button type="submit" class="btn btn-sm" data-i18n="ad.unsuspend">정지 해제</button>
+            </form>
+        </div>
+    </section>
+
+    <!-- 요약 -->
+    <h2 class="section-title section-gap" data-i18n="md.secSummary">활동 요약</h2>
+    <div class="stat-grid">
+        <div class="stat stat--butter">
+            <span class="stat__label" data-i18n="md.orders">결제 완료 주문</span>
+            <p class="stat__value"><span th:text="${m.orderCount}">0</span></p>
+            <p class="stat__hint"><span th:text="${#numbers.formatInteger(m.orderAmount, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.won">원</span>
+                · <span data-i18n="md.canceled">취소·환불</span> <span th:text="${m.canceledOrderCount}">0</span></p>
+        </div>
+        <div class="stat stat--lilac">
+            <span class="stat__label" data-i18n="ad.colPoint">보유 포인트</span>
+            <p class="stat__value"><span th:text="${#numbers.formatInteger(m.pointBalance != null ? m.pointBalance : 0, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.point">P</span></p>
+        </div>
+        <div class="stat stat--mint" th:if="${m.role == 'ROLE_CREATOR' or m.productCount > 0}">
+            <span class="stat__label" data-i18n="md.sales">판매</span>
+            <p class="stat__value"><span th:text="${m.salesCount}">0</span><span class="unit" data-i18n="ad.ordersUnit">건</span></p>
+            <p class="stat__hint"><span th:text="${#numbers.formatInteger(m.salesAmount, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.won">원</span></p>
+        </div>
+        <div class="stat stat--butter" th:if="${m.role == 'ROLE_CREATOR' or m.productCount > 0}">
+            <span class="stat__label" data-i18n="ad.colCreatorBalance">정산 대기 수익</span>
+            <p class="stat__value"><span th:text="${#numbers.formatInteger(m.creatorBalance != null ? m.creatorBalance : 0, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.won">원</span></p>
+            <p class="stat__hint"><span data-i18n="md.products">작품</span> <span th:text="${m.productCount}">0</span> · <span data-i18n="stats.followers">팔로워</span> <span th:text="${m.followerCount}">0</span></p>
+        </div>
+        <div class="stat stat--lilac">
+            <span class="stat__label" data-i18n="md.etc">문의 · 리뷰 · 신고</span>
+            <p class="stat__hint">
+                <span data-i18n="md.inquiries">문의</span> <strong th:text="${m.inquiryCount}">0</strong> ·
+                <span data-i18n="md.reviews">리뷰</span> <strong th:text="${m.reviewCount}">0</strong>
+                <span th:if="${m.reportedCount > 0}"> · <span data-i18n="md.reported">받은 신고</span> <strong class="text-danger" th:text="${m.reportedCount}">0</strong></span>
+            </p>
+        </div>
+    </div>
+
+    <!-- 최근 주문 -->
+    <h2 class="section-title section-gap"><span data-i18n="md.secOrders">최근 주문</span> <span class="meta" data-i18n="md.recent10">(최근 10건)</span></h2>
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr>
+                <th scope="col" data-i18n="ad.colOrder">주문 번호</th>
+                <th scope="col" data-i18n="md.colProduct">작품</th>
+                <th scope="col" class="num" data-i18n="ad.colAmount">금액</th>
+                <th scope="col" data-i18n="md.colStatus">상태</th>
+                <th scope="col" data-i18n="ad.colWhen">일시</th>
+            </tr></thead>
+            <tbody>
+            <tr th:each="o : ${view.orders}">
+                <td><a th:href="@{/admin/orders(q=${o.merchantUid})}" class="table-title" th:text="${o.merchantUid}">KOBO-0001</a></td>
+                <td class="md-cell-title">
+                    <span class="t-ko" th:text="${o.firstTitle}">작품</span><span class="t-ja" th:text="${#strings.isEmpty(o.firstTitleJa) ? o.firstTitle : o.firstTitleJa}">作品</span>
+                    <span th:if="${o.itemCount > 1}" class="meta"><span data-i18n="md.andMore">외</span> <span th:text="${o.itemCount - 1}">1</span><span data-i18n="ad.ordersUnit">건</span></span>
+                </td>
+                <td class="num"><span th:text="${#numbers.formatInteger(o.totalAmount, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.won">원</span></td>
+                <td>
+                    <span th:if="${o.orderStatus == 'PAID'}" class="badge badge--ok" data-i18n="ad.ostatus.PAID">결제 완료</span>
+                    <span th:if="${o.orderStatus == 'CANCELED'}" class="badge badge--danger" data-i18n="ad.ostatus.CANCELED">취소됨</span>
+                </td>
+                <td th:text="${#temporals.format(o.orderedAt, 'yyyy-MM-dd HH:mm')}">2026-01-01 12:00</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(view.orders)}"><td colspan="5" class="empty-cell" data-i18n="md.none">내역이 없어요.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- 작품 (크리에이터) -->
+    <th:block th:if="${m.role == 'ROLE_CREATOR' or !#lists.isEmpty(view.products)}">
+        <h2 class="section-title section-gap"><span data-i18n="md.secProducts">등록한 작품</span> <span class="meta" data-i18n="md.recent10">(최근 10건)</span></h2>
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr>
+                    <th scope="col" data-i18n="md.colProduct">작품</th>
+                    <th scope="col" data-i18n="md.colStatus">상태</th>
+                    <th scope="col" class="num" data-i18n="cprod.colPrice">가격</th>
+                    <th scope="col" class="num" data-i18n="md.colSales">판매</th>
+                </tr></thead>
+                <tbody>
+                <tr th:each="p : ${view.products}">
+                    <td class="md-cell-title"><a th:href="@{/products/{id}(id=${p.productId})}" class="table-title">
+                        <span class="t-ko" th:text="${p.title}">작품</span><span class="t-ja" th:text="${#strings.isEmpty(p.titleJa) ? p.title : p.titleJa}">作品</span></a></td>
+                    <td><span class="badge" th:classappend="${p.status == 'ON_SALE'} ? 'badge--ok' : (${p.status == 'BLOCKED'} ? 'badge--danger' : '')"
+                              th:attr="data-i18n='ad.pstatus.' + ${p.status}" th:text="${p.status}">ON_SALE</span></td>
+                    <td class="num"><span th:text="${#numbers.formatInteger(p.price != null ? p.price : 0, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.won">원</span></td>
+                    <td class="num" th:text="${p.salesCount}">0</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(view.products)}"><td colspan="4" class="empty-cell" data-i18n="md.none">내역이 없어요.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </th:block>
+
+    <!-- 문의 -->
+    <h2 class="section-title section-gap"><span data-i18n="md.secInquiries">문의</span> <span class="meta" data-i18n="md.recent10">(최근 10건)</span></h2>
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr>
+                <th scope="col" data-i18n="inq.catLabel">문의 종류</th>
+                <th scope="col" data-i18n="inq.titleLabel">제목</th>
+                <th scope="col" data-i18n="md.colStatus">상태</th>
+                <th scope="col" data-i18n="ad.colWhen">일시</th>
+            </tr></thead>
+            <tbody>
+            <tr th:each="q : ${view.inquiries}">
+                <td><span class="badge" th:attr="data-i18n='inq.cat.' + ${q.category}" th:text="${q.category}">ACCOUNT</span></td>
+                <td class="md-cell-title" th:text="${q.title}">제목</td>
+                <td><span class="badge" th:classappend="${q.status == 'ANSWERED'} ? 'badge--ok' : 'badge--warn'"
+                          th:attr="data-i18n='inq.status.' + ${q.status}" th:text="${q.status}">OPEN</span></td>
+                <td th:text="${#temporals.format(q.createdAt, 'yyyy-MM-dd HH:mm')}">2026-01-01 12:00</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(view.inquiries)}"><td colspan="4" class="empty-cell" data-i18n="md.none">내역이 없어요.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- 리뷰 -->
+    <h2 class="section-title section-gap"><span data-i18n="md.secReviews">작성한 리뷰</span> <span class="meta" data-i18n="md.recent10">(최근 10건)</span></h2>
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr>
+                <th scope="col" data-i18n="md.colProduct">작품</th>
+                <th scope="col" data-i18n="arv.colRating">별점</th>
+                <th scope="col" data-i18n="arv.colContent">내용</th>
+                <th scope="col" data-i18n="md.colStatus">상태</th>
+            </tr></thead>
+            <tbody>
+            <tr th:each="r : ${view.reviews}">
+                <td class="md-cell-title"><a th:href="@{/products/{id}(id=${r.productId})}" class="table-title">
+                    <span class="t-ko" th:text="${r.productTitle}">작품</span><span class="t-ja" th:text="${#strings.isEmpty(r.productTitleJa) ? r.productTitle : r.productTitleJa}">作品</span></a></td>
+                <td><span class="arv-stars" th:text="${'★'.repeat(r.rating) + '☆'.repeat(5 - r.rating)}">★★★★☆</span></td>
+                <td class="md-cell-title"><span class="clamp-2" th:text="${r.content}">내용</span></td>
+                <td>
+                    <span th:if="${r.hidden}" class="badge badge--danger" data-i18n="arv.hidden">숨김</span>
+                    <span th:unless="${r.hidden}" class="badge badge--ok" data-i18n="arv.visible">공개</span>
+                </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(view.reviews)}"><td colspan="4" class="empty-cell" data-i18n="md.none">내역이 없어요.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- 이 회원에게 한 관리자 작업 -->
+    <h2 class="section-title section-gap" data-i18n="md.secAudit">관리자 작업 기록 (정지·해제)</h2>
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr>
+                <th scope="col" data-i18n="ad.colWhen">일시</th>
+                <th scope="col" data-i18n="ad.colAdmin">관리자</th>
+                <th scope="col" data-i18n="ad.colActionName">작업</th>
+                <th scope="col" data-i18n="ad.colDetail">내용</th>
+            </tr></thead>
+            <tbody>
+            <tr th:each="a : ${view.audit}">
+                <td th:text="${#temporals.format(a.createdAt, 'yyyy-MM-dd HH:mm')}">2026-01-01 12:00</td>
+                <td><strong th:text="${a.adminNickname}">관리자</strong></td>
+                <td><span class="badge" th:classappend="${a.tone == 'danger' ? 'badge--danger' : (a.tone == 'ok' ? 'badge--ok' : '')}"
+                          th:attr="data-i18n='ad.act.' + ${a.action}" th:text="${a.action}">ACTION</span></td>
+                <td><span th:each="line : ${a.detailLines}" class="audit-line" th:text="${line}">내용</span></td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(view.audit)}"><td colspan="4" class="empty-cell" data-i18n="md.none">내역이 없어요.</td></tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

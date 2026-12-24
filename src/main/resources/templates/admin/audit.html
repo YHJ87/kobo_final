@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('관리자 작업 기록 - Kobo', 'title.adminAudit')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!-- 관리자 작업 기록: 누가·언제·무엇을 했는지 (읽기 전용, 수정·삭제 기능 없음)
+     '내용' 칸은 작업 당시 한국어로 저장된 문장이라 언어 전환의 대상이 아님 -->
+<main class="page container">
+    <div class="page-head">
+        <h1 class="page-title" data-i18n="ad.auditTitle">관리자 작업 기록</h1>
+    </div>
+    <nav th:replace="~{fragments/admin_nav :: nav('audit')}"></nav>
+
+    <form th:action="@{/admin/audit}" method="get" class="filter-bar" role="search">
+        <input type="search" name="q" class="input" th:value="${result.q}" maxlength="50"
+               placeholder="관리자 닉네임 또는 내용" data-i18n-placeholder="ad.searchAudit">
+        <select name="action" class="select" data-autosubmit data-i18n-aria-label="ad.actionFilter" aria-label="작업">
+            <option value="ALL" th:selected="${result.filter == 'ALL'}" data-i18n="ad.allActions">모든 작업</option>
+            <option th:each="a : ${actions}"
+                    th:value="${a}" th:selected="${result.filter == a}" th:attr="data-i18n='ad.act.' + ${a}" th:text="${a}">ACTION</option>
+        </select>
+        <button type="submit" class="btn btn-sm" data-i18n="prod.searchBtn">검색</button>
+    </form>
+
+    <p class="result-info"><span class="result-info__count"><strong th:text="${#numbers.formatInteger(result.totalCount, 0, 'COMMA')}">0</strong><span data-i18n="prod.countUnit">개</span></span></p>
+
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+            <tr>
+                <th scope="col" data-i18n="ad.colWhen">일시</th>
+                <th scope="col" data-i18n="ad.colAdmin">관리자</th>
+                <th scope="col" data-i18n="ad.colActionName">작업</th>
+                <th scope="col" data-i18n="ad.colTarget">대상</th>
+                <th scope="col" data-i18n="ad.colDetail">내용</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="a : ${result.items}">
+                <!-- 날짜와 시간을 두 줄로 -->
+                <td class="audit-when">
+                    <strong th:text="${#temporals.format(a.createdAt, 'yyyy-MM-dd')}">2026-01-01</strong>
+                    <span class="meta" th:text="${#temporals.format(a.createdAt, 'HH:mm:ss')}">12:00:00</span>
+                </td>
+                <td><strong th:text="${a.adminNickname}">관리자</strong></td>
+                <!-- 작업 종류를 색으로 구분 (빨강=제재·환불·반려 / 초록=승인·지급·해제) -->
+                <td><span class="badge" th:classappend="${a.tone == 'danger' ? 'badge--danger' : (a.tone == 'ok' ? 'badge--ok' : '')}"
+                          th:attr="data-i18n='ad.act.' + ${a.action}" th:text="${a.action}">ACTION</span></td>
+                <!-- 대상: '작품 #12' 대신 종류 + 이름 (작품은 클릭하면 상세로) -->
+                <td class="audit-target">
+                    <span class="meta" th:attr="data-i18n='ad.tt.' + ${a.targetType}" th:text="${a.targetType}">작품</span>
+                    <a th:if="${a.targetType == 'PRODUCT' and a.targetLabel != null}" th:href="@{/products/{id}(id=${a.targetId})}" class="table-title" th:text="${a.targetLabel}">이름</a>
+                    <strong th:if="${!(a.targetType == 'PRODUCT' and a.targetLabel != null) and a.targetLabel != null}" th:text="${a.targetLabel}">이름</strong>
+                    <span class="meta" th:if="${a.targetLabel == null}">#<span th:text="${a.targetId}">1</span></span>
+                </td>
+                <!-- 내용: ' / ' 기준으로 한 줄씩. '사유' 줄은 강조 -->
+                <td>
+                    <ul class="audit-detail">
+                        <li th:each="line : ${a.detailLines}" th:classappend="${#strings.startsWith(line, '사유')} ? 'is-reason'" th:text="${line}">내용</li>
+                    </ul>
+                </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(result.items)}">
+                <td colspan="5" class="empty-cell" data-i18n="ad.empty">조건에 맞는 항목이 없어요.</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <nav th:replace="~{fragments/admin_pager :: pager(${result}, '/admin/audit')}"></nav>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

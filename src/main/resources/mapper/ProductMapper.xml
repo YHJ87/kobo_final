@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.kobo.kobo.mapper.ProductMapper">
+
+    <insert id="insertProduct" parameterType="com.kobo.kobo.dto.ProductDTO" useGeneratedKeys="true" keyProperty="productId">
+        INSERT INTO product (
+            seller_id, category, title, title_ja, description, price, thumbnail_url, file_path, status,
+            license_commercial, license_modify, license_credit
+        ) VALUES (
+                     #{sellerId}, #{category}, #{title}, #{titleJa}, #{description}, #{price}, #{thumbnailUrl}, #{filePath}, 'ON_SALE',
+                     #{licenseCommercial}, #{licenseModify}, #{licenseCredit}
+                 )
+    </insert>
+
+    <select id="findOnSaleProducts" resultType="com.kobo.kobo.dto.ProductDTO">
+        SELECT
+        p.product_id, p.seller_id, m.nickname AS seller_nickname, p.category,
+        p.title, p.title_ja, p.description, p.price, p.thumbnail_url, p.file_path, p.status,
+        p.created_at
+        FROM product p
+        JOIN member m ON p.seller_id = m.member_id
+        WHERE p.status = 'ON_SALE'
+        <if test="category != null and category != '' and category != 'ALL'">
+            AND p.category = #{category}
+        </if>
+        ORDER BY p.created_at DESC
+    </select>
+
+    <!-- '판매 1건'의 기준 (인기 순위·인기순 정렬·크리에이터 판매 수가 모두 같은 기준을 씀)
+         - 주문이 결제 완료(PAID)이고, 주문 항목이 결제됨(PAID) 또는 구매확정(CONFIRMED)인 것만 셈
+           → 취소/환불된 주문은 자동으로 빠짐. ('구매한 작품 확인' 쿼리와 같은 조건)
+         - 크리에이터가 자기 작품을 직접 산 경우(buyer_id = seller_id)는 제외해서 숫자를 올릴 수 없게 했음
+         - 사용하는 쪽에서 order_item 은 oi, orders 는 o 라는 이름으로 붙여 씀 -->
+    <sql id="paidSaleCondition">
+        o.order_status = 'PAID'
+        AND oi.item_status IN ('PAID', 'CONFIRMED')
+        AND o.buyer_id &lt;&gt; oi.seller_id
+    </sql>
+
+    <!-- 작품 검색 조건 (목록과 개수 조회가 같은 조건을 쓰도록 한 곳에 모음)
+         - 검색어 한 단어마다 '제목 / 설명 / 크리에이터 닉네임' 중 하나라도 맞으면 통과, 단어끼리는 모두 맞아야 함
+         - ESCAPE '!' : 서비스가 검색어 속 % _ ! 앞에 ! 를 붙여 보내서, 사용자가 입력한 % 가 '전부 일치'로 동작하지 않음
+         - 값은 전부 #{} 바인딩이라 SQL 주입 위험이 없음 -->
+    <sql id="marketWhere">
+        WHERE p.status = 'ON_SALE'
+        <if test="category != null and category != '' and category != 'ALL'">
+            AND p.category = #{category}
+        </if>
+        <if test="patterns != null">
+            <foreach collection="patterns" item="pt">
+                AND (p.title LIKE #{pt} ESCAPE '!'
+                     OR p.title_ja LIKE #{pt} ESCAPE '!'
+                     OR p.description LIKE #{pt} ESCAPE '!'
+                     OR m.nickname LIKE #{pt} ESCAPE '!')
+            </foreach>
+        </if>
+    </sql>
+
+    <!-- 검색 + 정렬 + 페이지 나누기. 정렬은 ${} 로 붙이지 않고 choose 로 고정된 문장만 써요(주입 방지)
+         product_id DESC 를 마지막에 붙여서 같은 값끼리도 순서가 안 흔들려요(페이지 넘길 때 중복/누락 방지) -->
+    <select id="searchOnSaleProducts" resultType="com.kobo.kobo.dto.ProductDTO">
+        SELECT
+        p.product_id, p.seller_id, m.nickname AS seller_nickname, p.category,
+        p.title, p.title_ja, p.description, p.price, p.thumbnail_url, p.file_path, p.status,
+        p.created_at
+        FROM product p
+        JOIN member m ON p.seller_id = m.member_id
+        <!-- 인기순일 때만 작품별 판매 수를 붙임 (다른 정렬에서는 불필요한 집계를 하지 않음) -->
+        <if test="sort == 'popular'">
+            LEFT JOIN (
+                SELECT oi.product_id, COUNT(*) AS sales_count
+                FROM order_item oi
+                         JOIN orders o ON o.order_id = oi.order_id
+                WHERE <include refid="paidSaleCondition"/>
+                GROUP BY oi.product_id
+            ) s ON s.product_id = p.product_id
+        </if>
+        <include refid="marketWhere"/>
+        <choose>
+            <when test="sort == 'popular'">ORDER BY COALESCE(s.sales_count, 0) DESC, p.created_at DESC, p.product_id DESC</when>
+            <when test="sort == 'priceAsc'">ORDER BY p.price ASC, p.product_id DESC</when>
+            <when test="sort == 'priceDesc'">ORDER BY p.price DESC, p.product_id DESC</when>
+            <otherwise>ORDER BY p.created_at DESC, p.product_id DESC</otherwise>
+        </choose>
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!-- 조건에 맞는 전체 개수 -->
+    <select id="countOnSaleProducts" resultType="int">
+        SELECT COUNT(*)
+        FROM product p
+        JOIN member m ON p.seller_id = m.member_id
+        <include refid="marketWhere"/>
+    </select>
+
+    <select id="findById" parameterType="long" resultType="com.kobo.kobo.dto.ProductDTO">
+        SELECT
+            p.product_id, p.seller_id, m.nickname AS seller_nickname,
+            p.category, p.title, p.title_ja, p.description, p.price,
+            p.thumbnail_url, p.file_path, p.status, p.created_at,
+            p.license_commercial, p.license_modify, p.license_credit
+        FROM product p
+                 JOIN member m ON p.seller_id = m.member_id
+        WHERE p.product_id = #{productId}
+    </select>
+
+    <!-- 크리에이터 본인의 작품 목록. 작품별 판매 수(sales_count)는 여기서만 내려줌 (마켓 목록·상세에는 없음) -->
+    <select id="findBySellerId" parameterType="long" resultType="com.kobo.kobo.dto.ProductDTO">
+        SELECT
+            p.product_id, p.seller_id, p.category, p.title, p.title_ja, p.description, p.price,
+            p.thumbnail_url, p.file_path, p.status, p.created_at,
+            (SELECT COUNT(*)
+             FROM order_item oi
+                      JOIN orders o ON o.order_id = oi.order_id
+             WHERE oi.product_id = p.product_id
+               AND <include refid="paidSaleCondition"/>) AS sales_count
+        FROM product p
+        WHERE p.seller_id = #{sellerId}
+          AND p.status &lt;&gt; 'DELETED'   <!-- 삭제한 작품은 내 목록에서 사라짐 -->
+        ORDER BY p.created_at DESC
+    </select>
+
+    <update id="updateStatus">
+        UPDATE product
+        SET status = #{status}
+        WHERE product_id = #{productId} AND seller_id = #{sellerId}
+          AND status NOT IN ('BLOCKED', 'DELETED')   <!-- 관리자가 중지한 작품·삭제한 작품은 판매 재개할 수 없음 -->
+    </update>
+
+    <!-- 작품 수정. 크리에이터가 바꿀 수 있는 값만 갱신 (상태·판매자·등록일은 건드리지 않음)
+         seller_id 조건 덕분에 남의 작품은 수정되지 않아요(0행). 새 파일을 올리지 않았으면 thumbnail_url / file_path 는 NULL 로 넘어와 그대로 둠 -->
+    <update id="updateProduct" parameterType="com.kobo.kobo.dto.ProductDTO">
+        UPDATE product
+        SET category           = #{category},
+            title              = #{title},
+            title_ja           = #{titleJa},
+            description        = #{description},
+            price              = #{price},
+            license_commercial = #{licenseCommercial},
+            license_modify     = #{licenseModify},
+            license_credit     = #{licenseCredit}
+            <if test="thumbnailUrl != null">, thumbnail_url = #{thumbnailUrl}</if>
+            <if test="filePath != null">, file_path = #{filePath}</if>
+        WHERE product_id = #{productId} AND seller_id = #{sellerId}
+          AND status &lt;&gt; 'DELETED'   <!-- 삭제한 작품은 수정할 수 없음 -->
+    </update>
+
+    <!-- 작품 삭제(숨김 처리). 행을 지우지 않고 DELETED 로 바꿈 → 이미 구매한 사람의 다운로드·주문 내역·정산 기록은 그대로 남음
+         관리자가 중지(BLOCKED)한 작품은 크리에이터가 스스로 지울 수 없어요(0행) -->
+    <update id="softDeleteProduct">
+        UPDATE product
+        SET status = 'DELETED'
+        WHERE product_id = #{productId} AND seller_id = #{sellerId}
+          AND status IN ('ON_SALE', 'HIDDEN')
+    </update>
+
+    <!-- 미리보기 이미지 -->
+    <select id="findPreviews" resultType="com.kobo.kobo.dto.ProductImageDTO">
+        SELECT image_id, product_id, image_url, sort_order
+        FROM product_image
+        WHERE product_id = #{productId}
+        ORDER BY sort_order ASC, image_id ASC
+    </select>
+
+    <insert id="insertPreview">
+        INSERT INTO product_image (product_id, image_url, sort_order)
+        VALUES (#{productId}, #{imageUrl}, #{sortOrder})
+    </insert>
+
+    <select id="countPreviews" resultType="int">
+        SELECT COUNT(*) FROM product_image WHERE product_id = #{productId}
+    </select>
+
+    <!-- 삭제할 미리보기 중 이 작품 것만 조회/삭제 (다른 작품의 이미지 번호를 보내도 지워지지 않게 product_id 를 같이 봄) -->
+    <select id="findPreviewsByIds" resultType="com.kobo.kobo.dto.ProductImageDTO">
+        SELECT image_id, product_id, image_url, sort_order
+        FROM product_image
+        WHERE product_id = #{productId}
+          AND image_id IN
+        <foreach collection="imageIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <delete id="deletePreviewsByIds">
+        DELETE FROM product_image
+        WHERE product_id = #{productId}
+          AND image_id IN
+        <foreach collection="imageIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
+
+    <!-- 작품 등록 알림: 이 크리에이터를 팔로우한 모든 회원에게 한 번에 만듦 -->
+    <insert id="insertNewProductNotifications">
+        INSERT INTO notification (member_id, type, product_id)
+        SELECT f.follower_id, 'NEW_PRODUCT', #{productId}
+        FROM creator_follow f
+        WHERE f.creator_id = #{sellerId}
+    </insert>
+
+    <!-- 크리에이터 공개 프로필의 작품 목록 (판매 중인 것만) -->
+    <select id="findOnSaleBySellerId" resultType="com.kobo.kobo.dto.ProductDTO">
+        SELECT
+            p.product_id, p.seller_id, m.nickname AS seller_nickname, p.category,
+            p.title, p.title_ja, p.description, p.price, p.thumbnail_url, p.status, p.created_at
+        FROM product p
+                 JOIN member m ON p.seller_id = m.member_id
+        WHERE p.seller_id = #{sellerId} AND p.status = 'ON_SALE'
+        ORDER BY p.created_at DESC, p.product_id DESC
+    </select>
+
+</mapper>

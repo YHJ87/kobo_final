@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('주문·결제 - Kobo', 'title.checkout')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!-- 주문·결제 화면. 포인트만 / 토스(원화) / Stripe(엔화) 세 갈래로 나뉨
+     금액은 여기서 보여주기만 하고, 진짜 계산과 검증은 서버가 다시 함 -->
+<main class="page container container--sm">
+    <h1 class="page-title page-title--spaced" data-i18n="chk.title">주문·결제</h1>
+
+    <!-- 주문 작품 목록 -->
+    <section class="card">
+        <h2 class="card__title card__title-row">
+            <span data-i18n="chk.orderItems">주문 작품</span>
+            <!-- 개수는 숫자 배지로 (언어마다 단위를 번역하지 않아도 됨) -->
+            <span class="count-badge" th:text="${#lists.size(items)}">0</span>
+        </h2>
+        <div th:each="item : ${items}" class="checkout-item">
+            <div class="checkout-item__main">
+                <span class="thumb thumb--square">
+                    <img th:src="@{${item.thumbnailUrl != null ? item.thumbnailUrl : '/images/default-thumb.png'}}" th:alt="${item.title}" loading="lazy">
+                </span>
+                <div>
+                    <div class="checkout-item__title"><th:block th:replace="~{fragments/dual :: title(${item.title}, ${item.titleJa})}"></th:block></div>
+                    <div class="meta"><span class="meta-label" data-i18n="chk.creatorPrefix">크리에이터</span><span th:text="${item.sellerNickname}">크리에이터명</span></div>
+                </div>
+            </div>
+            <div class="price"><span th:text="${#numbers.formatInteger(item.price, 0, 'COMMA')}">10,000</span><span class="unit" data-i18n="unit.point">P</span></div>
+        </div>
+    </section>
+
+    <!-- 포인트 사용 -->
+    <section class="card">
+        <h2 class="card__title" data-i18n="chk.pointHeader">포인트 사용</h2>
+        <div class="sum-line">
+            <span data-i18n="chk.availablePoint">보유 포인트</span>
+            <span class="point-available"><span th:text="${#numbers.formatInteger(availablePoint, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.point">P</span></span>
+        </div>
+        <div class="input-group">
+            <label for="usedPointInput" class="sr-only" data-i18n="chk.pointInputLabel">사용할 포인트</label>
+            <input type="number" id="usedPointInput" class="input" value="0" min="0" inputmode="numeric"
+                   th:max="${availablePoint < totalAmount ? availablePoint : totalAmount}">
+            <button type="button" id="btnUseAll" class="btn" data-i18n="chk.useAllPoints">모두 사용</button>
+        </div>
+    </section>
+
+    <!-- 최종 결제 금액 -->
+    <section class="card">
+        <div class="sum-line">
+            <span class="meta" data-i18n="chk.totalPrice">총 작품 금액</span>
+            <span class="price"><span th:text="${#numbers.formatInteger(totalAmount, 0, 'COMMA')}">10,000</span><span class="unit" data-i18n="unit.point">P</span></span>
+        </div>
+        <div class="sum-line">
+            <span class="meta" data-i18n="chk.pointDiscount">포인트 할인</span>
+            <span class="price text-danger" id="discountDisplay">- 0P</span>
+        </div>
+        <div class="sum-line sum-line--total">
+            <span class="label" data-i18n="chk.finalAmount">최종 결제 금액</span>
+            <span class="sum-line__final" id="finalAmountDisplay"
+                  th:text="${#numbers.formatInteger(totalAmount, 0, 'COMMA')} + '원'">10,000원</span>
+        </div>
+        <p class="sum-note" id="jpyEstimateDisplay" hidden></p>
+    </section>
+
+    <!-- 결제 지역 / PG사 및 수단 선택 -->
+    <section id="paymentMethodCard" class="card">
+        <h2 class="card__title" data-i18n="chk.methodHeader">결제 지역과 방법</h2>
+
+        <!-- 라디오 버튼 + 라벨을 '스티커 버튼'으로. 국기 문구는 각 나라 언어로 고정해 둠 -->
+        <div class="choice-grid">
+            <div>
+                <input type="radio" class="choice__input" name="pgRegion" id="regionKr" value="KR" checked>
+                <label class="choice" for="regionKr" lang="ko">🇰🇷 한국 결제 (KRW · Toss)</label>
+            </div>
+            <div>
+                <input type="radio" class="choice__input" name="pgRegion" id="regionJp" value="JP">
+                <label class="choice" for="regionJp" lang="ja">🇯🇵 日本決済 (JPY · Stripe)</label>
+            </div>
+        </div>
+
+        <!-- 한국(Toss) 선택 시: 세부 결제 수단 -->
+        <div id="tossSubMethods" class="sub-methods">
+            <label class="check" for="methodCard">
+                <input type="radio" name="payMethod" id="methodCard" value="CARD" checked>
+                <span data-i18n="chk.methodCard">신용·체크카드 (간편결제 포함)</span>
+            </label>
+            <label class="check" for="methodTransfer">
+                <input type="radio" name="payMethod" id="methodTransfer" value="TRANSFER">
+                <span data-i18n="chk.methodTransfer">계좌이체</span>
+            </label>
+        </div>
+
+        <!-- 일본(Stripe) 선택 시: 안내 -->
+        <p id="stripeSubInfo" class="sub-info" hidden data-i18n="chk.stripeInfo">
+            일본 엔화(JPY) 기준으로 Stripe 결제 페이지에서 해외 카드(Visa, Mastercard, JCB, AMEX)로 결제돼요. (최소 결제 금액 ¥50)
+        </p>
+    </section>
+
+    <!-- 전액 포인트 결제용 숨김 POST 폼 -->
+    <form id="pointPayForm" th:action="@{/orders/point-pay}" method="post" hidden>
+        <input type="hidden" name="orderId" th:value="${merchantUid}">
+        <input type="hidden" name="productIds" id="pointFormProductIds">
+        <input type="hidden" name="usedPoint" id="pointFormUsedPoint">
+    </form>
+
+    <!-- 일본 Stripe 결제 이동용 숨김 POST 폼 -->
+    <form id="stripePayForm" th:action="@{/orders/stripe/checkout}" method="post" hidden>
+        <input type="hidden" name="orderId" th:value="${merchantUid}">
+        <input type="hidden" name="productIds" id="stripeFormProductIds">
+        <input type="hidden" name="usedPoint" id="stripeFormUsedPoint">
+    </form>
+
+    <div class="stack section-gap">
+        <button type="button" id="payButton" class="btn btn-primary btn-lg btn-block">결제하기</button>
+        <!-- '바로 구매'로 들어왔으면 그 작품으로, 장바구니에서 왔으면 장바구니로 돌아감 -->
+        <a th:if="${directBuy}" th:href="@{/products/{id}(id=${backProductId})}" class="btn btn-block" data-i18n="chk.backProduct">작품 화면으로 돌아가기</a>
+        <a th:unless="${directBuy}" th:href="@{/cart}" class="btn btn-block" data-i18n="chk.backToCart">장바구니로 돌아가기</a>
+    </div>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+<!-- 토스페이먼츠 v2 SDK -->
+<script src="https://js.tosspayments.com/v2/standard"></script>
+<script th:inline="javascript">
+    /* 서버가 내려주는 결제 정보 */
+    const clientKey = /*[[${tossClientKey}]]*/ '';
+    const rawCustomerKey = /*[[${customerKey}]]*/ 'ANONYMOUS_CUSTOMER';
+    // 토스 customerKey 는 최소 길이 조건이 있어서 짧으면 '_0' 으로 채움
+    const customerKey = rawCustomerKey.length < 22
+        ? rawCustomerKey.padEnd(22, '_0')
+        : rawCustomerKey;
+
+    const merchantUid = /*[[${merchantUid}]]*/ '';
+    const orderName = /*[[${orderName}]]*/ '';
+    const totalAmount = /*[[${totalAmount}]]*/ 0;
+    const availablePoint = /*[[${availablePoint}]]*/ 0;
+    const buyerName = /*[[${buyerName}]]*/ '';
+    const buyerEmail = /*[[${buyerEmail}]]*/ '';
+    const productIds = /*[[${productIds}]]*/ [];
+
+    const tossPayments = TossPayments(clientKey);
+    const payment = tossPayments.payment({ customerKey });
+
+    const usedPointInput = document.getElementById('usedPointInput');
+    const discountDisplay = document.getElementById('discountDisplay');
+    const finalAmountDisplay = document.getElementById('finalAmountDisplay');
+    const jpyEstimateDisplay = document.getElementById('jpyEstimateDisplay');
+    const paymentMethodCard = document.getElementById('paymentMethodCard');
+    const tossSubMethods = document.getElementById('tossSubMethods');
+    const stripeSubInfo = document.getElementById('stripeSubInfo');
+    const payButton = document.getElementById('payButton');
+
+    /* 화면 문구는 kobo-i18n.js 의 koboT('chk.xxx') 로 가져옴 */
+
+    // 입력한 포인트를 '쓸 수 있는 범위' 안으로 보정 (보유 포인트·총 금액 초과 방지)
+    function getValidUsedPoint() {
+        let val = parseInt(usedPointInput.value || '0', 10);
+        if (isNaN(val) || val < 0) val = 0;
+        const maxUsable = Math.min(availablePoint, totalAmount);
+        if (val > maxUsable) val = maxUsable;
+        usedPointInput.value = val;
+        return val;
+    }
+
+    // 원화 → 엔화 환산 (10원 = 1엔, 최소 ¥50)
+    function calculateJpy(krwAmount) {
+        return Math.max(50, Math.round(krwAmount / 10));
+    }
+
+    // 결제 수단에 따라 버튼 문구와 색을 바꿈
+    function setPayButton(text, colorClass) {
+        payButton.textContent = text;
+        payButton.className = 'btn btn-lg btn-block ' + colorClass;
+    }
+
+    // 금액·결제수단 화면을 현재 상태(포인트, 지역, 언어)에 맞게 다시 그림
+    function updateAmounts() {
+        const used = getValidUsedPoint();
+        const finalAmount = totalAmount - used;
+        const region = document.querySelector('input[name="pgRegion"]:checked').value;
+
+        discountDisplay.textContent = '- ' + koboP(used);
+        finalAmountDisplay.textContent = koboWon(finalAmount);
+
+        // 1) 전액 포인트 결제(0원): 결제수단 카드는 흐리게
+        if (finalAmount === 0) {
+            paymentMethodCard.classList.add('is-disabled');
+            jpyEstimateDisplay.hidden = true;
+            setPayButton(koboT('chk.payPoint'), 'btn-mint');
+            return;
+        }
+        paymentMethodCard.classList.remove('is-disabled');
+
+        if (region === 'JP') {
+            // 2) 일본(JPY · Stripe)
+            const jpy = calculateJpy(finalAmount).toLocaleString();
+            tossSubMethods.hidden = true;
+            stripeSubInfo.hidden = false;
+            jpyEstimateDisplay.hidden = false;
+            jpyEstimateDisplay.textContent = koboT('chk.jpyEstimate', { amount: jpy });
+            setPayButton(koboT('chk.payJpy', { amount: jpy }), 'btn-ink');
+        } else {
+            // 3) 한국(KRW · Toss)
+            tossSubMethods.hidden = false;
+            stripeSubInfo.hidden = true;
+            jpyEstimateDisplay.hidden = true;
+            setPayButton(koboT('chk.payKrw', { amount: finalAmount.toLocaleString() }), 'btn-primary');
+        }
+    }
+
+    function useAllPoints() {
+        usedPointInput.value = Math.min(availablePoint, totalAmount);
+        updateAmounts();
+    }
+
+    async function handlePayment() {
+        const usedPoint = getValidUsedPoint();
+        const finalAmount = totalAmount - usedPoint;
+        const productIdsParam = productIds.join(',');
+
+        // 1. 전액 포인트 결제(0원)
+        if (finalAmount === 0) {
+            payButton.disabled = true;
+            payButton.textContent = koboT('chk.processing');
+            document.getElementById('pointFormProductIds').value = productIdsParam;
+            document.getElementById('pointFormUsedPoint').value = usedPoint;
+            document.getElementById('pointPayForm').submit();
+            return;
+        }
+
+        const region = document.querySelector('input[name="pgRegion"]:checked').value;
+
+        // 2. 일본(JPY - Stripe) 결제
+        if (region === 'JP') {
+            payButton.disabled = true;
+            payButton.textContent = koboT('chk.movingStripe');
+            document.getElementById('stripeFormProductIds').value = productIdsParam;
+            document.getElementById('stripeFormUsedPoint').value = usedPoint;
+            document.getElementById('stripePayForm').submit();
+            return;
+        }
+
+        // 3. 한국(KRW - Toss) 결제
+        const successUrl = `${window.location.origin}/orders/success?productIds=${encodeURIComponent(productIdsParam)}&usedPoint=${usedPoint}`;
+        const failUrl = `${window.location.origin}/orders/fail`;
+        const selectedMethod = document.querySelector('input[name="payMethod"]:checked').value;
+
+        const paymentRequest = {
+            method: selectedMethod,
+            amount: {
+                currency: "KRW",
+                value: finalAmount
+            },
+            orderId: merchantUid,
+            orderName: orderName,
+            successUrl: successUrl,
+            failUrl: failUrl
+            // windowTarget 은 일부러 안 넣음
+            //   SDK v2 는 "self" / "iframe" 만 받고, v1 시절의 "popup" 을 넣으면 INVALID_PARAMETERS 오류가 남
+            //   비워 두면 PC 에서는 결제창이 화면 위에 뜨고, 끝나면 위 성공/실패 주소로 돌아옴
+        };
+
+        if (buyerEmail && buyerEmail.includes('@')) {
+            paymentRequest.customerEmail = buyerEmail;
+        }
+        if (buyerName && buyerName.trim().length > 0) {
+            paymentRequest.customerName = buyerName.trim();
+        }
+
+        try {
+            await payment.requestPayment(paymentRequest);
+        } catch (error) {
+            console.error('Toss SDK Error:', error);
+            if (error.code === 'USER_CANCEL') {
+                alert(koboT('chk.cancelled'));
+            } else {
+                alert(koboT('chk.error', { code: error.code, message: error.message }));
+            }
+        }
+    }
+
+    /* 이벤트 연결 */
+    usedPointInput.addEventListener('input', updateAmounts);
+    document.getElementById('btnUseAll').addEventListener('click', useAllPoints);
+    document.querySelectorAll('input[name="pgRegion"]').forEach(function (radio) {
+        radio.addEventListener('change', updateAmounts);
+    });
+    payButton.addEventListener('click', handlePayment);
+
+    // 언어가 바뀌면 금액 단위와 버튼 문구를 다시 그림
+    window.addEventListener('koboLangChanged', updateAmounts);
+    document.addEventListener('DOMContentLoaded', updateAmounts);
+</script>
+
+</body>
+</html>

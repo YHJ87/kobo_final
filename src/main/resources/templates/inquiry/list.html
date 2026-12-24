@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('1:1 문의 - Kobo', 'title.inquiries')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!-- 내 문의 목록. 관리자 답변이 달리면 알림이 감 -->
+<main class="page container container--md">
+    <div class="page-head">
+        <h1 class="page-title" data-i18n="inq.title">1:1 문의</h1>
+        <a th:href="@{/inquiries/new}" class="btn btn-primary" data-i18n="inq.newBtn">문의하기</a>
+    </div>
+    <p class="lead" data-i18n="inq.lead">계정, 결제, 작품 등 궁금한 점이나 불편한 점을 운영자에게 남겨 주세요.</p>
+
+    <div th:if="${msgKey}" class="alert alert--success" role="status"><span th:data-i18n="${msgKey}">문의를 보냈어요.</span></div>
+
+    <ul class="inq-list" th:if="${!#lists.isEmpty(inquiries)}">
+        <li th:each="q : ${inquiries}">
+            <a th:href="@{/inquiries/{id}(id=${q.inquiryId})}" class="inq-item">
+                <span class="inq-item__top">
+                    <span class="badge" th:attr="data-i18n='inq.cat.' + ${q.category}" th:text="${q.category}">ACCOUNT</span>
+                    <span class="badge" th:classappend="${q.status == 'ANSWERED'} ? 'badge--ok' : 'badge--warn'"
+                          th:attr="data-i18n='inq.status.' + ${q.status}" th:text="${q.status}">OPEN</span>
+                    <span class="meta" th:text="${#temporals.format(q.createdAt, 'yyyy-MM-dd HH:mm')}">2026-01-01 12:00</span>
+                </span>
+                <strong class="inq-item__title" th:text="${q.title}">제목</strong>
+            </a>
+        </li>
+    </ul>
+
+    <div th:if="${#lists.isEmpty(inquiries)}" class="empty-state">
+        <p class="empty-state__title" data-i18n="inq.empty">아직 남긴 문의가 없어요.</p>
+        <p class="meta" data-i18n="inq.emptyHint">궁금한 점이 있으면 편하게 물어보세요.</p>
+    </div>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

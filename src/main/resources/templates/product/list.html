@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('작품 둘러보기 - Kobo', 'title.products')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<main class="page container">
+    <h1 class="page-title sr-only" data-i18n="prod.pageTitle">작품 둘러보기</h1>
+
+    <!-- 검색 + 정렬. GET 폼이라 주소(/products?q=...)로 공유·뒤로가기가 됨
+         - 카테고리는 hidden 으로 같이 보내서 '캐릭터 안에서 검색'이 됨
+         - 정렬을 바꾸면 자동으로 다시 검색 (kobo-ui.js 의 data-autosubmit). JS 가 꺼져 있어도 검색 버튼으로 동작 -->
+    <form th:action="@{/products}" method="get" class="search-bar" role="search">
+        <input type="hidden" name="category" th:value="${result.category}" value="ALL">
+        <label for="searchQ" class="sr-only" data-i18n="prod.searchLabel">작품 검색</label>
+        <input type="search" id="searchQ" name="q" class="input search-bar__input" maxlength="50"
+               th:value="${result.keyword}" autocomplete="off"
+               placeholder="제목, 설명, 크리에이터로 검색" data-i18n-placeholder="prod.searchPlaceholder">
+        <button type="submit" class="btn btn-primary search-bar__btn" data-i18n="prod.searchBtn">검색</button>
+
+        <label for="sortSel" class="sr-only" data-i18n="prod.sortLabel">정렬</label>
+        <select id="sortSel" name="sort" class="select search-bar__sort" data-autosubmit>
+            <option value="latest" th:selected="${result.sort == 'latest'}" data-i18n="prod.sortLatest">최신순</option>
+            <option value="popular" th:selected="${result.sort == 'popular'}" data-i18n="prod.sortPopular">인기순</option>
+            <option value="priceAsc" th:selected="${result.sort == 'priceAsc'}" data-i18n="prod.sortPriceAsc">낮은 가격순</option>
+            <option value="priceDesc" th:selected="${result.sort == 'priceDesc'}" data-i18n="prod.sortPriceDesc">높은 가격순</option>
+        </select>
+    </form>
+
+    <!-- 카테고리 탭. 지금 탭에만.is-active 를 붙이고, 탭을 바꿔도 검색어·정렬(q, sort)은 그대로 가져감 -->
+    <nav class="tabs" data-i18n-aria-label="prod.tabsLabel" aria-label="카테고리">
+        <a th:href="@{/products(category='ALL',q=${result.keyword},sort=${result.sort})}" class="tab" th:classappend="${currentCategory == 'ALL' ? 'is-active' : ''}" data-i18n="prod.tabAll">전체 작품</a>
+        <a th:href="@{/products(category='CHARACTER',q=${result.keyword},sort=${result.sort})}" class="tab" th:classappend="${currentCategory == 'CHARACTER' ? 'is-active' : ''}" data-i18n="cat.CHARACTER">캐릭터</a>
+        <a th:href="@{/products(category='BACKGROUND',q=${result.keyword},sort=${result.sort})}" class="tab" th:classappend="${currentCategory == 'BACKGROUND' ? 'is-active' : ''}" data-i18n="cat.BACKGROUND">배경</a>
+        <a th:href="@{/products(category='COSTUME',q=${result.keyword},sort=${result.sort})}" class="tab" th:classappend="${currentCategory == 'COSTUME' ? 'is-active' : ''}" data-i18n="cat.COSTUME">의상</a>
+        <a th:href="@{/products(category='OTHER',q=${result.keyword},sort=${result.sort})}" class="tab" th:classappend="${currentCategory == 'OTHER' ? 'is-active' : ''}" data-i18n="cat.OTHER">기타</a>
+    </nav>
+
+    <!-- 결과 수: 검색어가 있으면 '‘토끼’ 검색 결과 12개', 없으면 '총 12개'.
+         한/일 어순이 달라서 문장을 통째로 번역하지 않고 조각(접두/접미/단위)으로 나눠 사전에 넣음 -->
+    <p class="result-info" th:if="${result.totalCount > 0}">
+        <span th:if="${!#strings.isEmpty(result.keyword)}" class="result-info__kw"><q class="kw" th:text="${result.keyword}">키워드</q><span class="kw-suffix" data-i18n="prod.resultSuffix">검색 결과</span></span>
+        <span th:if="${#strings.isEmpty(result.keyword)}" data-i18n="prod.totalPre">총</span>
+        <!-- 숫자와 단위는 한 덩어리로 묶어서 사이가 벌어지지 않게 함 (24개 / 24件) -->
+        <span class="result-info__count"><strong th:text="${#numbers.formatInteger(result.totalCount, 0, 'COMMA')}">0</strong><span data-i18n="prod.countUnit">개</span></span>
+    </p>
+
+    <!-- 카드 목록을 <ul>/<li> 로 (스크린리더가 '목록 n개'로 읽어줌) -->
+    <ul th:if="${!#lists.isEmpty(products)}" class="product-grid">
+        <!-- 카드는 fragments/product_card (크리에이터 공개 프로필과 같이 씀) -->
+        <th:block th:each="p : ${products}">
+            <th:block th:replace="~{fragments/product_card :: card(${p})}"></th:block>
+        </th:block>
+    </ul>
+
+    <!-- 빈 화면은 두 가지
+         1) 검색 결과가 없을 때: 무엇을 찾았는지 보여주고 '전체 작품 보기'로 돌아갈 수 있게
+         2) 아직 작품이 하나도 없을 때 -->
+    <div th:if="${result.totalCount == 0 and !#strings.isEmpty(result.keyword)}" class="empty">
+        <svg class="empty__mark" aria-hidden="true"><use href="#kobo-mark"/></svg>
+        <p class="empty__title"><q class="kw" th:text="${result.keyword}">키워드</q><span class="kw-suffix" data-i18n="prod.noResultSuffix">검색 결과가 없어요</span></p>
+        <p data-i18n="prod.noResultHint">다른 키워드로 검색하거나, 전체 작품으로 돌아가 보세요.</p>
+        <a th:href="@{/products}" class="btn btn-primary" data-i18n="prod.backAll">전체 작품 보기</a>
+    </div>
+    <div th:if="${result.totalCount == 0 and #strings.isEmpty(result.keyword)}" class="empty">
+        <svg class="empty__mark" aria-hidden="true"><use href="#kobo-mark"/></svg>
+        <p data-i18n="prod.empty">아직 등록된 작품이 없어요.</p>
+    </div>
+
+    <!-- 페이지 나누기: 이전 / 번호(현재 앞뒤 2개) / 다음. 검색어·카테고리·정렬을 그대로 가져감 -->
+    <nav th:if="${result.totalPages > 1}" class="pager" data-i18n-aria-label="prod.pager" aria-label="페이지 이동">
+        <a th:if="${result.page > 1}" class="pager__link pager__link--text"
+           th:href="@{/products(category=${result.category},q=${result.keyword},sort=${result.sort},page=${result.page - 1})}" rel="prev" data-i18n="prod.prev">이전</a>
+        <a th:each="n : ${#numbers.sequence(result.startPage, result.endPage)}" class="pager__link"
+           th:classappend="${n == result.page ? 'is-current' : ''}"
+           th:attr="aria-current=${n == result.page ? 'page' : null}"
+           th:href="@{/products(category=${result.category},q=${result.keyword},sort=${result.sort},page=${n})}"
+           th:text="${n}">1</a>
+        <a th:if="${result.page < result.totalPages}" class="pager__link pager__link--text"
+           th:href="@{/products(category=${result.category},q=${result.keyword},sort=${result.sort},page=${result.page + 1})}" rel="next" data-i18n="prod.next">다음</a>
+    </nav>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

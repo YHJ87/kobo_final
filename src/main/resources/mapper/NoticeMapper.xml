@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- 공지사항 -->
+<mapper namespace="com.kobo.kobo.mapper.NoticeMapper">
+
+    <sql id="noticeColumns">
+        n.notice_id, n.audience, n.title_ko, n.title_ja, n.content_ko, n.content_ja, n.pinned, n.published, n.published_at,
+        n.show_banner, n.banner_level, n.banner_start, n.banner_end, n.created_by, m.nickname AS created_by_nickname,
+        n.created_at, n.updated_at
+    </sql>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="noticeId">
+        INSERT INTO notice (audience, title_ko, title_ja, content_ko, content_ja, pinned, published, published_at,
+                            show_banner, banner_level, banner_start, banner_end, created_by)
+        VALUES (#{audience}, #{titleKo}, #{titleJa}, #{contentKo}, #{contentJa}, #{pinned}, #{published},
+                <choose><when test="published">NOW()</when><otherwise>NULL</otherwise></choose>,
+                #{showBanner}, #{bannerLevel}, #{bannerStart}, #{bannerEnd}, #{createdBy})
+    </insert>
+
+    <!-- 수정할 때는 공개 시각(published_at)을 건드리지 않음 → 고쳐도 '새 공지'로 다시 뜨지 않음 -->
+    <update id="update">
+        UPDATE notice
+        SET audience = #{audience}, title_ko = #{titleKo}, title_ja = #{titleJa},
+            content_ko = #{contentKo}, content_ja = #{contentJa}, pinned = #{pinned},
+            show_banner = #{showBanner}, banner_level = #{bannerLevel},
+            banner_start = #{bannerStart}, banner_end = #{bannerEnd}, updated_at = NOW()
+        WHERE notice_id = #{noticeId}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM notice WHERE notice_id = #{noticeId}
+    </delete>
+
+    <select id="findById" resultType="com.kobo.kobo.dto.NoticeDTO">
+        SELECT <include refid="noticeColumns"/>
+        FROM notice n JOIN member m ON m.member_id = n.created_by
+        WHERE n.notice_id = #{noticeId}
+    </select>
+
+    <!-- 숨김 → 공개로 바꿀 때만 공개 시각을 새로 찍음 (그래서 새 공지 표시가 한 번 뜸) -->
+    <update id="setPublished">
+        UPDATE notice
+        SET published = #{published},
+            published_at = CASE WHEN #{published} = 1 AND published = 0 THEN NOW() ELSE published_at END
+        WHERE notice_id = #{noticeId}
+    </update>
+
+    <sql id="adminWhere">
+        WHERE 1 = 1
+        <if test="audience != null and audience != 'ANY'">
+            AND n.audience = #{audience}
+        </if>
+        <if test="pattern != null">
+            AND (n.title_ko LIKE #{pattern} ESCAPE '!' OR n.title_ja LIKE #{pattern} ESCAPE '!')
+        </if>
+    </sql>
+
+    <select id="searchAdmin" resultType="com.kobo.kobo.dto.NoticeDTO">
+        SELECT <include refid="noticeColumns"/>
+        FROM notice n JOIN member m ON m.member_id = n.created_by
+        <include refid="adminWhere"/>
+        ORDER BY n.created_at DESC, n.notice_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countAdmin" resultType="int">
+        SELECT COUNT(*) FROM notice n
+        <include refid="adminWhere"/>
+    </select>
+
+    <sql id="audienceIn">
+        n.audience IN
+        <foreach collection="audiences" item="a" open="(" separator="," close=")">#{a}</foreach>
+    </sql>
+
+    <!-- 공개 목록: 고정 공지가 먼저, 그다음 최신순. fresh = 내가 아직 안 읽은 '새 공지' (비로그인이면 항상 0) -->
+    <select id="listPublic" resultType="com.kobo.kobo.dto.NoticeDTO">
+        SELECT <include refid="noticeColumns"/>,
+        <choose>
+            <when test="memberId != null">
+                ((n.banner_level = 'WARN' OR n.published_at &gt; (SELECT mm.notice_checked_at FROM member mm WHERE mm.member_id = #{memberId}))
+          AND NOT EXISTS (SELECT 1 FROM notice_read r WHERE r.notice_id = n.notice_id AND r.member_id = #{memberId})) AS fresh
+            </when>
+            <otherwise>0 AS fresh</otherwise>
+        </choose>
+        FROM notice n JOIN member m ON m.member_id = n.created_by
+        WHERE n.published = 1 AND <include refid="audienceIn"/>
+        ORDER BY n.pinned DESC, n.published_at DESC, n.notice_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPublic" resultType="int">
+        SELECT COUNT(*) FROM notice n WHERE n.published = 1 AND <include refid="audienceIn"/>
+    </select>
+
+    <select id="findPublic" resultType="com.kobo.kobo.dto.NoticeDTO">
+        SELECT <include refid="noticeColumns"/>
+        FROM notice n JOIN member m ON m.member_id = n.created_by
+        WHERE n.notice_id = #{noticeId} AND n.published = 1 AND <include refid="audienceIn"/>
+    </select>
+
+    <select id="activeBanners" resultType="com.kobo.kobo.dto.NoticeDTO">
+        SELECT <include refid="noticeColumns"/>
+        FROM notice n JOIN member m ON m.member_id = n.created_by
+        WHERE n.published = 1 AND n.show_banner = 1 AND <include refid="audienceIn"/>
+          AND (n.banner_start IS NULL OR n.banner_start &lt;= NOW())
+          AND (n.banner_end IS NULL OR n.banner_end &gt;= NOW())
+        ORDER BY n.banner_level = 'WARN' DESC, n.published_at DESC
+        LIMIT 2
+    </select>
+
+    <!-- 새 공지 수: 안 읽은 공지 중 (마지막 '모두 읽음' 이후에 공개된 것 또는 중요 공지) -->
+    <select id="countUnread" resultType="int">
+        SELECT COUNT(*)
+        FROM notice n
+        WHERE n.published = 1 AND <include refid="audienceIn"/>
+          AND (n.banner_level = 'WARN' OR n.published_at &gt; (SELECT mm.notice_checked_at FROM member mm WHERE mm.member_id = #{memberId}))
+          AND NOT EXISTS (SELECT 1 FROM notice_read r WHERE r.notice_id = n.notice_id AND r.member_id = #{memberId})
+    </select>
+
+    <!-- '모두 읽음': 확인 시각만 올림. 중요 공지(WARN)는 이 시각과 상관없이 직접 열어 봐야 읽음이 됨 -->
+    <update id="touchChecked">
+        UPDATE member SET notice_checked_at = NOW() WHERE member_id = #{memberId}
+    </update>
+
+    <insert id="markRead">
+        INSERT IGNORE INTO notice_read (member_id, notice_id) VALUES (#{memberId}, #{noticeId})
+    </insert>
+
+</mapper>

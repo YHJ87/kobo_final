@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- 크리에이터 팔로우 -->
+<mapper namespace="com.kobo.kobo.mapper.FollowMapper">
+
+    <!-- INSERT IGNORE: PRIMARY KEY(follower_id, creator_id) 가 겹치면 조용히 건너뜀 (버튼을 두 번 눌러도 안전) -->
+    <insert id="insertFollow">
+        INSERT IGNORE INTO creator_follow (follower_id, creator_id)
+        VALUES (#{followerId}, #{creatorId})
+    </insert>
+
+    <delete id="deleteFollow">
+        DELETE FROM creator_follow WHERE follower_id = #{followerId} AND creator_id = #{creatorId}
+    </delete>
+
+    <select id="countFollowing" resultType="int">
+        SELECT COUNT(*) FROM creator_follow WHERE follower_id = #{followerId} AND creator_id = #{creatorId}
+    </select>
+
+    <select id="countFollowers" resultType="int">
+        SELECT COUNT(*) FROM creator_follow WHERE creator_id = #{creatorId}
+    </select>
+
+</mapper>

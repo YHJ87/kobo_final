@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('로그인 - Kobo', 'title.login')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<main>
+    <!-- 인라인 style 제거. 카드(.card.auth-card) + 폼 클래스 사용 -->
+    <section class="card auth-card">
+        <svg class="auth-card__mark" aria-hidden="true"><use href="#kobo-mark"/></svg>
+        <h1 class="auth-card__title" data-i18n="login.title">Kobo 로그인</h1>
+
+        <!-- 안내 문구에 role 추가 (스크린리더가 바로 읽어줌) -->
+        <div th:if="${param.signup}" class="alert alert--success" role="status">
+            <span data-i18n="login.signupSuccess">가입이 완료됐어요! 로그인해 주세요.</span>
+        </div>
+        <!-- 비밀번호 재설정을 마치고 돌아왔을 때 -->
+        <div th:if="${resetDone}" class="alert alert--success" role="status">
+            <span data-i18n="pr.done">비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요.</span>
+        </div>
+        <!-- 계정 정지 / 탈퇴 완료 안내 -->
+        <div th:if="${param.suspended}" class="alert alert--danger" role="alert">
+            <span data-i18n="login.suspended">이용이 정지된 계정이에요. 문의가 필요하면 운영자에게 연락해 주세요.</span>
+        </div>
+        <div th:if="${param.withdrawn}" class="alert alert--success" role="status">
+            <span data-i18n="wd.done">탈퇴가 완료됐어요. 그동안 이용해 주셔서 고마워요.</span>
+        </div>
+        <div th:if="${param.error}" class="alert alert--danger" role="alert">
+            <span data-i18n="login.error">이메일 또는 비밀번호가 맞지 않아요. 다시 확인해 주세요.</span>
+        </div>
+
+        <form th:action="@{/auth/login}" method="post" class="form">
+            <div class="field">
+                <!-- label 과 input 을 for/id 로 연결 (라벨을 눌러도 입력창이 선택됨) -->
+                <label for="email" class="label" data-i18n="login.emailLabel">이메일</label>
+                <input type="email" id="email" name="email" class="input" required autocomplete="email"
+                       placeholder="example@kobo.com">
+            </div>
+            <div class="field">
+                <label for="password" class="label" data-i18n="login.pwLabel">비밀번호</label>
+                <input type="password" id="password" name="password" class="input" required autocomplete="current-password"
+                       placeholder="비밀번호를 입력해 주세요" data-i18n-placeholder="login.pwPlaceholder">
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg btn-block" data-i18n="login.submit">로그인</button>
+        </form>
+
+        <!-- 비밀번호를 잊어버렸을 때 -->
+        <p class="auth-card__foot">
+            <a th:href="@{/auth/forgot}" class="link" data-i18n="login.forgot">비밀번호를 잊으셨나요?</a>
+        </p>
+
+        <p class="auth-card__foot">
+            <span data-i18n="login.noAccount">Kobo가 처음이세요?</span>
+            <a th:href="@{/auth/signup}" class="link" data-i18n="login.signupLink">회원가입</a>
+        </p>
+    </section>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

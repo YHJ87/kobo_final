@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- 관리자: 대시보드 추이·TOP / 회원 상세 / 리뷰 관리 -->
+<mapper namespace="com.kobo.kobo.mapper.AdminInsightMapper">
+
+    <!-- ===== 대시보드 (판매가 없는 날은 행이 없어서 서비스가 0 으로 채움) ===== -->
+    <select id="dailySales" resultType="com.kobo.kobo.dto.DailySalesDTO">
+        SELECT DATE(o.ordered_at) AS day, COUNT(*) AS sales_count, COALESCE(SUM(o.total_amount), 0) AS gross_amount
+        FROM orders o
+        WHERE o.order_status = 'PAID' AND o.ordered_at &gt;= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+        GROUP BY DATE(o.ordered_at)
+        ORDER BY day
+    </select>
+
+    <!-- 가입자 수는 gross_amount 자리에도 넣어서 같은 그래프 계산을 씀 -->
+    <select id="dailySignups" resultType="com.kobo.kobo.dto.DailySalesDTO">
+        SELECT DATE(m.created_at) AS day, COUNT(*) AS sales_count, COUNT(*) AS gross_amount
+        FROM member m
+        WHERE m.created_at &gt;= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+        GROUP BY DATE(m.created_at)
+        ORDER BY day
+    </select>
+
+    <select id="topProducts" resultType="com.kobo.kobo.dto.AdminTopDTO">
+        SELECT p.product_id AS id, p.title, p.title_ja, sm.nickname AS subtitle,
+               COUNT(*) AS sales_count, SUM(oi.order_price) AS gross_amount
+        FROM order_item oi
+                 JOIN orders o ON o.order_id = oi.order_id
+                 JOIN product p ON p.product_id = oi.product_id
+                 JOIN member sm ON sm.member_id = p.seller_id
+        WHERE o.order_status = 'PAID' AND oi.item_status IN ('PAID', 'CONFIRMED') AND o.buyer_id &lt;&gt; oi.seller_id
+          AND o.ordered_at &gt;= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+        GROUP BY p.product_id, p.title, p.title_ja, sm.nickname
+        ORDER BY gross_amount DESC, sales_count DESC, p.product_id
+        LIMIT #{limit}
+    </select>
+
+    <select id="topCreators" resultType="com.kobo.kobo.dto.AdminTopDTO">
+        SELECT sm.member_id AS id, sm.nickname AS title, NULL AS title_ja, NULL AS subtitle,
+               COUNT(*) AS sales_count, SUM(oi.order_price) AS gross_amount
+        FROM order_item oi
+                 JOIN orders o ON o.order_id = oi.order_id
+                 JOIN member sm ON sm.member_id = oi.seller_id
+        WHERE o.order_status = 'PAID' AND oi.item_status IN ('PAID', 'CONFIRMED') AND o.buyer_id &lt;&gt; oi.seller_id
+          AND o.ordered_at &gt;= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+        GROUP BY sm.member_id, sm.nickname
+        ORDER BY gross_amount DESC, sales_count DESC, sm.member_id
+        LIMIT #{limit}
+    </select>
+
+    <!-- ===== 회원 상세 (집계는 서브쿼리로 따로 구해서 조인으로 숫자가 부풀지 않음) ===== -->
+    <select id="selectMemberDetail" resultType="com.kobo.kobo.dto.AdminMemberDetailDTO">
+        SELECT m.member_id, m.email, m.nickname, m.role, m.status, m.suspended_reason, m.withdrawn_at, m.created_at,
+               m.point_balance, m.creator_balance,
+               (SELECT COUNT(*) FROM orders o WHERE o.buyer_id = m.member_id AND o.order_status = 'PAID') AS order_count,
+               (SELECT COALESCE(SUM(o.total_amount), 0) FROM orders o WHERE o.buyer_id = m.member_id AND o.order_status = 'PAID') AS order_amount,
+               (SELECT COUNT(*) FROM orders o WHERE o.buyer_id = m.member_id AND o.order_status &lt;&gt; 'PAID') AS canceled_order_count,
+               (SELECT COUNT(*) FROM product p WHERE p.seller_id = m.member_id) AS product_count,
+               (SELECT COUNT(*) FROM order_item oi JOIN orders o ON o.order_id = oi.order_id
+                WHERE oi.seller_id = m.member_id AND o.order_status = 'PAID' AND oi.item_status IN ('PAID', 'CONFIRMED') AND o.buyer_id &lt;&gt; oi.seller_id) AS sales_count,
+               (SELECT COALESCE(SUM(oi.order_price), 0) FROM order_item oi JOIN orders o ON o.order_id = oi.order_id
+                WHERE oi.seller_id = m.member_id AND o.order_status = 'PAID' AND oi.item_status IN ('PAID', 'CONFIRMED') AND o.buyer_id &lt;&gt; oi.seller_id) AS sales_amount,
+               (SELECT COUNT(*) FROM creator_follow f WHERE f.creator_id = m.member_id) AS follower_count,
+               (SELECT COUNT(*) FROM product_report r JOIN product p ON p.product_id = r.product_id
+                WHERE p.seller_id = m.member_id) AS reported_count,
+               (SELECT COUNT(*) FROM inquiry q WHERE q.member_id = m.member_id) AS inquiry_count,
+               (SELECT COUNT(*) FROM review rv WHERE rv.member_id = m.member_id) AS review_count
+        FROM member m
+        WHERE m.member_id = #{memberId}
+    </select>
+
+    <select id="memberOrders" resultType="com.kobo.kobo.dto.AdminOrderDTO">
+        SELECT o.order_id, o.merchant_uid, o.total_amount, o.used_point, o.pay_amount, o.order_status, o.ordered_at,
+               (SELECT COUNT(*) FROM order_item oi WHERE oi.order_id = o.order_id) AS item_count,
+               (SELECT p.title FROM order_item oi JOIN product p ON p.product_id = oi.product_id
+                WHERE oi.order_id = o.order_id ORDER BY oi.order_item_id LIMIT 1) AS first_title,
+               (SELECT p.title_ja FROM order_item oi JOIN product p ON p.product_id = oi.product_id
+                WHERE oi.order_id = o.order_id ORDER BY oi.order_item_id LIMIT 1) AS first_title_ja
+        FROM orders o
+        WHERE o.buyer_id = #{memberId}
+        ORDER BY o.ordered_at DESC, o.order_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="memberProducts" resultType="com.kobo.kobo.dto.AdminProductDTO">
+        SELECT p.product_id, p.seller_id, p.category, p.title, p.title_ja, p.price, p.status, p.created_at,
+               (SELECT COUNT(*) FROM order_item oi JOIN orders o ON o.order_id = oi.order_id
+                WHERE oi.product_id = p.product_id AND o.order_status = 'PAID' AND oi.item_status IN ('PAID', 'CONFIRMED') AND o.buyer_id &lt;&gt; oi.seller_id) AS sales_count
+        FROM product p
+        WHERE p.seller_id = #{memberId}
+        ORDER BY p.created_at DESC, p.product_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="memberInquiries" resultType="com.kobo.kobo.dto.InquiryDTO">
+        SELECT q.inquiry_id, q.category, q.title, q.status, q.created_at
+        FROM inquiry q
+        WHERE q.member_id = #{memberId}
+        ORDER BY q.created_at DESC, q.inquiry_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="memberReviews" resultType="com.kobo.kobo.dto.AdminReviewDTO">
+        SELECT rv.review_id, rv.product_id, p.title AS product_title, p.title_ja AS product_title_ja,
+               rv.rating, rv.content, rv.created_at, rv.hidden, rv.hidden_reason, rv.hidden_at
+        FROM review rv JOIN product p ON p.product_id = rv.product_id
+        WHERE rv.member_id = #{memberId}
+        ORDER BY rv.created_at DESC, rv.review_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 이 회원에게 한 관리자 작업 (정지·해제 등) -->
+    <select id="memberAudit" resultType="com.kobo.kobo.dto.AuditLogDTO">
+        SELECT a.log_id, a.admin_id, am.nickname AS admin_nickname, a.action, a.target_type, a.target_id, a.detail, a.created_at
+        FROM admin_audit_log a JOIN member am ON am.member_id = a.admin_id
+        WHERE a.target_type = 'MEMBER' AND a.target_id = #{memberId}
+        ORDER BY a.created_at DESC, a.log_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- ===== 리뷰 관리 ===== -->
+    <sql id="reviewWhere">
+        WHERE 1 = 1
+        <if test="status == 'VISIBLE'">AND rv.hidden = 0</if>
+        <if test="status == 'HIDDEN'">AND rv.hidden = 1</if>
+        <if test="rating &gt; 0">AND rv.rating = #{rating}</if>
+        <if test="pattern != null">
+            AND (rv.content LIKE #{pattern} ESCAPE '!' OR m.nickname LIKE #{pattern} ESCAPE '!'
+                 OR m.email LIKE #{pattern} ESCAPE '!' OR p.title LIKE #{pattern} ESCAPE '!'
+                 OR p.title_ja LIKE #{pattern} ESCAPE '!')
+        </if>
+    </sql>
+
+    <sql id="reviewColumns">
+        rv.review_id, rv.product_id, p.title AS product_title, p.title_ja AS product_title_ja,
+        rv.member_id, m.nickname AS member_nickname, m.email AS member_email,
+        rv.rating, rv.content, rv.created_at, rv.hidden, rv.hidden_reason, rv.hidden_at
+    </sql>
+
+    <select id="searchReviews" resultType="com.kobo.kobo.dto.AdminReviewDTO">
+        SELECT <include refid="reviewColumns"/>
+        FROM review rv
+                 JOIN member m ON m.member_id = rv.member_id
+                 JOIN product p ON p.product_id = rv.product_id
+        <include refid="reviewWhere"/>
+        ORDER BY rv.created_at DESC, rv.review_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countReviews" resultType="int">
+        SELECT COUNT(*)
+        FROM review rv
+                 JOIN member m ON m.member_id = rv.member_id
+                 JOIN product p ON p.product_id = rv.product_id
+        <include refid="reviewWhere"/>
+    </select>
+
+    <select id="findReview" resultType="com.kobo.kobo.dto.AdminReviewDTO">
+        SELECT <include refid="reviewColumns"/>
+        FROM review rv
+                 JOIN member m ON m.member_id = rv.member_id
+                 JOIN product p ON p.product_id = rv.product_id
+        WHERE rv.review_id = #{reviewId}
+    </select>
+
+    <update id="hideReview">
+        UPDATE review SET hidden = 1, hidden_reason = #{reason}, hidden_at = NOW()
+        WHERE review_id = #{reviewId} AND hidden = 0
+    </update>
+
+    <update id="restoreReview">
+        UPDATE review SET hidden = 0, hidden_reason = NULL, hidden_at = NULL
+        WHERE review_id = #{reviewId} AND hidden = 1
+    </update>
+
+</mapper>

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- 정산 지급 요청
+     흐름: 신청(잔액 차감해서 묶기) → 관리자가 지급 완료(그대로 확정) 또는 반려(잔액 복구) -->
+<mapper namespace="com.kobo.kobo.mapper.PayoutMapper">
+
+    <!-- 조건부 UPDATE 한 문장으로 '잔액 확인 + 차감'을 같이 해서, 동시에 두 번 신청해도 잔액을 넘길 수 없음 -->
+    <update id="holdBalance">
+        UPDATE member
+        SET creator_balance = creator_balance - #{amount}
+        WHERE member_id = #{sellerId}
+          AND creator_balance >= #{amount}
+    </update>
+
+    <update id="restoreBalance">
+        UPDATE member SET creator_balance = creator_balance + #{amount} WHERE member_id = #{sellerId}
+    </update>
+
+    <select id="selectBalance" resultType="int">
+        SELECT COALESCE(creator_balance, 0) FROM member WHERE member_id = #{sellerId}
+    </select>
+
+    <insert id="insertPayout" parameterType="com.kobo.kobo.dto.PayoutDTO"
+            useGeneratedKeys="true" keyProperty="payoutId">
+        INSERT INTO payout_request (seller_id, amount, account_memo, status)
+        VALUES (#{sellerId}, #{amount}, #{accountMemo}, 'REQUESTED')
+    </insert>
+
+    <select id="selectForUpdate" resultType="com.kobo.kobo.dto.PayoutDTO">
+        SELECT payout_id, seller_id, amount, account_memo, status
+        FROM payout_request
+        WHERE payout_id = #{payoutId}
+        FOR UPDATE
+    </select>
+
+    <update id="updateStatus">
+        UPDATE payout_request
+        SET status = #{status}, processed_at = NOW(), processed_by = #{adminId}, reject_reason = #{rejectReason}
+        WHERE payout_id = #{payoutId} AND status = 'REQUESTED'
+    </update>
+
+    <select id="selectBySeller" resultType="com.kobo.kobo.dto.PayoutDTO">
+        SELECT payout_id, seller_id, amount, account_memo, status, reject_reason, requested_at, processed_at
+        FROM payout_request
+        WHERE seller_id = #{sellerId}
+        ORDER BY requested_at DESC, payout_id DESC
+        LIMIT #{limit}
+    </select>
+    <!-- 처리 대기 중인 지급 요청 수 (회원 탈퇴 가능 여부 확인용) -->
+    <select id="countPendingBySeller" resultType="int">
+        SELECT COUNT(*) FROM payout_request WHERE seller_id = #{sellerId} AND status = 'REQUESTED'
+    </select>
+
+</mapper>

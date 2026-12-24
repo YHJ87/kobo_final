@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<!--
+    프로필 동그라미(아바타). 헤더 메뉴, 마이페이지, 프로필 수정 화면에서 같이 씀
+      사용법:  <th:block th:replace="~{fragments/avatar :: avatar(${닉네임}, ${사진파일명 또는 null}, 'avatar--xl')}"></th:block>
+      크기 클래스: avatar--xs(헤더) / avatar--xl(마이페이지·수정 화면)
+    사진이 없거나 불러오지 못하면 닉네임 첫 글자가 파스텔 동그라미 위에 보임
+    (글자를 사진 '아래'에 깔아 두고, 사진 로딩 실패 시 kobo-ui.js 가.is-broken 을 붙여 사진만 숨김)
+-->
+<span th:fragment="avatar(name, image, size)" class="avatar" th:classappend="${size}">
+    <span class="avatar__letter" th:text="${#strings.isEmpty(name) ? '?' : #strings.substring(name, 0, 1)}">K</span>
+    <img th:if="${!#strings.isEmpty(image)}" class="avatar__img" th:src="@{'/uploads/profiles/' + ${image}}" alt="">
+</span>
+</html>

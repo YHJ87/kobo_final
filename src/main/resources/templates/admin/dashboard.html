@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('관리자 대시보드 - Kobo', 'title.adminDashboard')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!-- 관리자 대시보드: 지금 사이트 상태를 숫자로 한눈에. 처리할 일(승인 대기)은 맨 위에 눈에 띄게 보여줌 -->
+<main class="page container">
+    <div class="page-head">
+        <h1 class="page-title" data-i18n="ad.dashTitle">관리자 대시보드</h1>
+    </div>
+    <nav th:replace="~{fragments/admin_nav :: nav('dashboard')}"></nav>
+
+    <!-- 처리할 일 (있는 것만 보임) -->
+    <a th:if="${stats.pendingApplications > 0}" th:href="@{/admin/creators}" class="todo-banner">
+        <span class="badge badge--warn" data-i18n="ad.todo">처리할 일</span>
+        <span><span data-i18n="ad.pendingApps">승인 대기 중인 크리에이터 신청</span> <strong th:text="${stats.pendingApplications}">3</strong></span>
+        <span class="todo-banner__go" aria-hidden="true">→</span>
+    </a>
+    <a th:if="${stats.pendingPayouts > 0}" th:href="@{/admin/payouts}" class="todo-banner">
+        <span class="badge badge--warn" data-i18n="ad.todo">처리할 일</span>
+        <span><span data-i18n="ad.pendingPayouts">처리 대기 중인 정산 지급 요청</span> <strong th:text="${stats.pendingPayouts}">2</strong>
+            · <strong th:text="${#numbers.formatInteger(stats.pendingPayoutAmount, 0, 'COMMA')}">0</strong><span class="unit" data-i18n="unit.won">원</span></span>
+        <span class="todo-banner__go" aria-hidden="true">→</span>
+    </a>
+    <a th:if="${stats.pendingInquiries > 0}" th:href="@{/admin/inquiries}" class="todo-banner">
+        <span class="badge badge--warn" data-i18n="ad.todo">처리할 일</span>
+        <span><span data-i18n="ad.pendingInquiries">답변 대기 중인 문의</span> <strong th:text="${stats.pendingInquiries}">1</strong></span>
+        <span class="todo-banner__go" aria-hidden="true">→</span>
+    </a>
+    <a th:if="${stats.pendingReports > 0}" th:href="@{/admin/reports}" class="todo-banner">
+        <span class="badge badge--warn" data-i18n="ad.todo">처리할 일</span>
+        <span><span data-i18n="ad.pendingReports">처리 대기 중인 작품 신고</span> <strong th:text="${stats.pendingReports}">1</strong></span>
+        <span class="todo-banner__go" aria-hidden="true">→</span>
+    </a>
+
+    <h2 class="section-title" data-i18n="ad.secSales">거래</h2>
+    <div class="stat-grid">
+        <div class="stat stat--butter">
+            <span class="stat__label" data-i18n="ad.todaySales">오늘 거래액</span>
+            <p class="stat__value"><span th:text="${#numbers.formatInteger(stats.todaySales, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.won">원</span></p>
+            <p class="stat__hint"><span th:text="${stats.todayOrders}">0</span> <span data-i18n="ad.ordersUnit">건</span></p>
+        </div>
+        <div class="stat stat--mint">
+            <span class="stat__label" data-i18n="ad.monthSales">이번 달 거래액</span>
+            <p class="stat__value"><span th:text="${#numbers.formatInteger(stats.monthSales, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.won">원</span></p>
+            <p class="stat__hint"><span th:text="${stats.monthOrders}">0</span> <span data-i18n="ad.ordersUnit">건</span></p>
+        </div>
+        <div class="stat stat--lilac">
+            <span class="stat__label" data-i18n="ad.monthFee">이번 달 수수료 수익</span>
+            <p class="stat__value"><span th:text="${#numbers.formatInteger(stats.monthFee, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.won">원</span></p>
+            <p class="stat__hint" data-i18n="ad.monthFeeHint">구매확정된 건 기준</p>
+        </div>
+        <div class="stat stat--butter">
+            <span class="stat__label" data-i18n="ad.monthCharge">이번 달 포인트 충전액</span>
+            <p class="stat__value"><span th:text="${#numbers.formatInteger(stats.monthCharge, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.won">원</span></p>
+        </div>
+    </div>
+
+    <!-- 최근 30일 추이 (막대 그래프는 CSS 로만 그림. 막위에 마우스를 올리면 날짜·값이 보임) -->
+    <h2 class="section-title section-gap" data-i18n="dsh.secTrend">최근 30일 추이</h2>
+    <div class="dash-grid">
+        <section class="dash-card">
+            <h3 class="dash-card__title" data-i18n="dsh.salesChart">일별 거래액</h3>
+            <p class="dash-card__sum"><strong th:text="${#numbers.formatInteger(insight.salesTotal, 0, 'COMMA')}">0</strong><span class="unit" data-i18n="unit.won">원</span>
+                <span class="meta">· <span th:text="${insight.salesOrders}">0</span> <span data-i18n="ad.ordersUnit">건</span></span></p>
+            <div class="bar-chart" role="img" data-i18n-aria-label="dsh.salesAria" aria-label="최근 30일 일별 거래액 막대그래프">
+                <div th:each="d : ${insight.salesDaily}" class="bar-chart__col"
+                     th:title="${#temporals.format(d.day, 'MM/dd')} + ' · ' + ${d.salesCount} + ' · ' + ${#numbers.formatInteger(d.grossAmount, 0, 'COMMA')}">
+                    <span class="bar-chart__bar" th:classappend="${d.heightPercent == 0 ? 'is-empty' : ''}" th:style="'height:' + ${d.heightPercent} + '%'"></span>
+                    <span class="bar-chart__label" th:text="${d.day.dayOfMonth}">1</span>
+                </div>
+            </div>
+        </section>
+        <section class="dash-card">
+            <h3 class="dash-card__title" data-i18n="dsh.signupChart">일별 가입자</h3>
+            <p class="dash-card__sum"><strong th:text="${#numbers.formatInteger(insight.signupTotal, 0, 'COMMA')}">0</strong><span class="unit" data-i18n="dsh.personUnit">명</span></p>
+            <div class="bar-chart bar-chart--mint" role="img" data-i18n-aria-label="dsh.signupAria" aria-label="최근 30일 일별 가입자 막대그래프">
+                <div th:each="d : ${insight.signupDaily}" class="bar-chart__col"
+                     th:title="${#temporals.format(d.day, 'MM/dd')} + ' · ' + ${d.salesCount}">
+                    <span class="bar-chart__bar" th:classappend="${d.heightPercent == 0 ? 'is-empty' : ''}" th:style="'height:' + ${d.heightPercent} + '%'"></span>
+                    <span class="bar-chart__label" th:text="${d.day.dayOfMonth}">1</span>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- 인기 TOP 5 (최근 30일 판매 기준, 환불 제외) -->
+    <h2 class="section-title section-gap" data-i18n="dsh.secTop">인기 TOP 5 (최근 30일)</h2>
+    <div class="dash-grid">
+        <section class="dash-card">
+            <h3 class="dash-card__title" data-i18n="dsh.topProducts">인기 작품</h3>
+            <ol class="rank-list" th:if="${!#lists.isEmpty(insight.topProducts)}">
+                <li th:each="t, st : ${insight.topProducts}" class="rank-item">
+                    <span class="rank-item__no" th:text="${st.count}">1</span>
+                    <div class="rank-item__main">
+                        <a th:href="@{/products/{id}(id=${t.id})}" class="rank-item__name">
+                            <span class="t-ko" th:text="${t.title}">작품</span><span class="t-ja" th:text="${#strings.isEmpty(t.titleJa) ? t.title : t.titleJa}">作品</span>
+                        </a>
+                        <span class="meta" th:text="${t.subtitle}">크리에이터</span>
+                        <span class="rank-item__bar"><i th:style="'width:' + ${t.widthPercent} + '%'"></i></span>
+                    </div>
+                    <div class="rank-item__val">
+                        <strong><span th:text="${#numbers.formatInteger(t.grossAmount, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.won">원</span></strong>
+                        <span class="meta"><span th:text="${t.salesCount}">0</span> <span data-i18n="ad.ordersUnit">건</span></span>
+                    </div>
+                </li>
+            </ol>
+            <p th:if="${#lists.isEmpty(insight.topProducts)}" class="meta" data-i18n="dsh.noSales">아직 판매가 없어요.</p>
+        </section>
+        <section class="dash-card">
+            <h3 class="dash-card__title" data-i18n="dsh.topCreators">인기 크리에이터</h3>
+            <ol class="rank-list" th:if="${!#lists.isEmpty(insight.topCreators)}">
+                <li th:each="t, st : ${insight.topCreators}" class="rank-item">
+                    <span class="rank-item__no" th:text="${st.count}">1</span>
+                    <div class="rank-item__main">
+                        <a th:href="@{/admin/members/{id}(id=${t.id})}" class="rank-item__name" th:text="${t.title}">닉네임</a>
+                        <span class="rank-item__bar"><i th:style="'width:' + ${t.widthPercent} + '%'"></i></span>
+                    </div>
+                    <div class="rank-item__val">
+                        <strong><span th:text="${#numbers.formatInteger(t.grossAmount, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.won">원</span></strong>
+                        <span class="meta"><span th:text="${t.salesCount}">0</span> <span data-i18n="ad.ordersUnit">건</span></span>
+                    </div>
+                </li>
+            </ol>
+            <p th:if="${#lists.isEmpty(insight.topCreators)}" class="meta" data-i18n="dsh.noSales">아직 판매가 없어요.</p>
+        </section>
+    </div>
+
+    <h2 class="section-title section-gap" data-i18n="ad.secBalance">잔액 (아직 정리되지 않은 돈)</h2>
+    <div class="stat-grid">
+        <div class="stat stat--mint">
+            <span class="stat__label" data-i18n="ad.creatorBalanceTotal">크리에이터 정산 대기 잔액</span>
+            <p class="stat__value"><span th:text="${#numbers.formatInteger(stats.creatorBalanceTotal, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.won">원</span></p>
+            <p class="stat__hint" data-i18n="ad.creatorBalanceHint">크리에이터에게 지급해야 할 금액이에요</p>
+        </div>
+        <div class="stat stat--lilac">
+            <span class="stat__label" data-i18n="ad.pointBalanceTotal">회원 보유 포인트 합계</span>
+            <p class="stat__value"><span th:text="${#numbers.formatInteger(stats.pointBalanceTotal, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.point">P</span></p>
+            <p class="stat__hint" data-i18n="ad.pointBalanceHint">아직 쓰지 않은 포인트예요</p>
+        </div>
+    </div>
+
+    <h2 class="section-title section-gap" data-i18n="ad.secSite">사이트 현황</h2>
+    <div class="stat-grid">
+        <a th:href="@{/admin/members}" class="stat stat--link">
+            <span class="stat__label" data-i18n="ad.members">회원</span>
+            <p class="stat__value"><span th:text="${#numbers.formatInteger(stats.memberCount, 0, 'COMMA')}">0</span></p>
+            <p class="stat__hint"><span data-i18n="ad.creatorsLabel">크리에이터</span> <span th:text="${stats.creatorCount}">0</span></p>
+        </a>
+        <a th:href="@{/admin/products}" class="stat stat--link">
+            <span class="stat__label" data-i18n="ad.products">작품</span>
+            <p class="stat__value"><span th:text="${#numbers.formatInteger(stats.productCount, 0, 'COMMA')}">0</span></p>
+            <p class="stat__hint"><span data-i18n="cprod.onSale">판매 중</span> <span th:text="${stats.onSaleCount}">0</span></p>
+        </a>
+        <a th:href="@{/admin/products(status='BLOCKED')}" class="stat stat--link">
+            <span class="stat__label" data-i18n="ad.blocked">관리자 중지 작품</span>
+            <p class="stat__value"><span th:text="${stats.blockedCount}">0</span></p>
+        </a>
+    </div>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

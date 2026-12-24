@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- 포인트 충전 -->
+<mapper namespace="com.kobo.kobo.mapper.PointMapper">
+
+    <select id="findChargeByMerchantUid" resultType="com.kobo.kobo.dto.PointChargeDTO">
+        SELECT charge_id, member_id, merchant_uid, tx_key, pay_amount, base_point, bonus_point, bonus_rate, created_at
+        FROM point_charge
+        WHERE merchant_uid = #{merchantUid}
+    </select>
+
+    <insert id="insertCharge" parameterType="com.kobo.kobo.dto.PointChargeDTO"
+            useGeneratedKeys="true" keyProperty="chargeId">
+        INSERT INTO point_charge (member_id, merchant_uid, tx_key, pay_amount, base_point, bonus_point, bonus_rate)
+        VALUES (#{memberId}, #{merchantUid}, #{txKey}, #{payAmount}, #{basePoint}, #{bonusPoint}, #{bonusRate})
+    </insert>
+
+    <update id="addPoint">
+        UPDATE member
+        SET point_balance = COALESCE(point_balance, 0) + #{point}
+        WHERE member_id = #{memberId}
+    </update>
+
+    <select id="findRecentCharges" resultType="com.kobo.kobo.dto.PointChargeDTO">
+        SELECT charge_id, member_id, merchant_uid, tx_key, pay_amount, base_point, bonus_point, bonus_rate, created_at
+        FROM point_charge
+        WHERE member_id = #{memberId}
+        ORDER BY created_at DESC, charge_id DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

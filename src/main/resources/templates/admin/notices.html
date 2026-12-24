@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('공지 관리 - Kobo', 'title.adminNotices')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!-- 공지 관리: 작성·수정·삭제·공개/숨김. 모든 작업은 작업 기록에 남음 -->
+<main class="page container">
+    <div class="page-head">
+        <h1 class="page-title" data-i18n="ad.noticesTitle">공지 관리</h1>
+        <a th:href="@{/admin/notices/new}" class="btn btn-primary" data-i18n="ad.noticeNew">공지 쓰기</a>
+    </div>
+    <nav th:replace="~{fragments/admin_nav :: nav('notices')}"></nav>
+
+    <div th:if="${msgKey}" class="alert alert--success" role="status"><span th:data-i18n="${msgKey}">처리했어요.</span></div>
+    <div th:if="${errorKey}" class="alert alert--danger" role="alert"><span th:data-i18n="${errorKey}">처리하지 못했어요.</span></div>
+
+    <form th:action="@{/admin/notices}" method="get" class="filter-bar" role="search">
+        <input type="search" name="q" class="input" th:value="${result.q}" maxlength="50"
+               placeholder="제목 검색" data-i18n-placeholder="ad.searchNotice">
+        <select name="audience" class="select" data-autosubmit data-i18n-aria-label="ntc.audLabel" aria-label="대상">
+            <option value="ANY" th:selected="${result.filter == 'ANY'}" data-i18n="ntc.audAny">모든 대상</option>
+            <option value="ALL" th:selected="${result.filter == 'ALL'}" data-i18n="ntc.aud.ALL">전체 유저</option>
+            <option value="USER" th:selected="${result.filter == 'USER'}" data-i18n="ntc.aud.USER">일반 회원</option>
+            <option value="CREATOR" th:selected="${result.filter == 'CREATOR'}" data-i18n="ntc.aud.CREATOR">크리에이터 전용</option>
+        </select>
+        <button type="submit" class="btn btn-sm" data-i18n="prod.searchBtn">검색</button>
+    </form>
+
+    <p class="result-info"><span class="result-info__count"><strong th:text="${#numbers.formatInteger(result.totalCount, 0, 'COMMA')}">0</strong><span data-i18n="prod.countUnit">개</span></span></p>
+
+    <div class="order-list">
+        <article th:each="n : ${result.items}" class="order-card ntc-admin-card">
+            <header class="order-card__head">
+                <div class="order-card__no">
+                    <span class="badge" th:classappend="${n.audience == 'CREATOR'} ? 'badge--creator' : (${n.audience == 'USER'} ? 'badge--user' : 'badge--all')"
+                          th:attr="data-i18n='ntc.aud.' + ${n.audience}" th:text="${n.audience}">ALL</span>
+                    <span class="meta" th:text="${n.createdByNickname}">관리자</span>
+                    <span class="meta" th:text="${#temporals.format(n.createdAt, 'yyyy-MM-dd HH:mm')}">2026-01-01 12:00</span>
+                </div>
+                <div class="order-card__badges">
+                    <span th:if="${n.pinned}" class="badge badge--pin" data-i18n="ntc.pinned">고정</span>
+                    <span th:if="${n.bannerLive}" class="badge badge--warn" data-i18n="ad.bannerLive">띠 표시 중</span>
+                    <span class="badge" th:classappend="${n.published} ? 'badge--ok' : ''"
+                          th:attr="data-i18n=${n.published} ? 'ad.noticePublished' : 'ad.noticeHidden'" th:text="${n.published ? '공개' : '숨김'}">공개</span>
+                </div>
+            </header>
+            <div class="inq-card__body">
+                <h2 class="inq-card__title">
+                    <a th:href="@{/notices/{id}(id=${n.noticeId})}" th:text="${n.titleKo}">제목</a>
+                </h2>
+                <p class="meta" th:if="${n.showBanner}">
+                    <span data-i18n="ad.bannerPeriod">띠 기간</span>:
+                    <span th:text="${#temporals.format(n.bannerStart, 'yyyy-MM-dd HH:mm')}">시작</span> ~
+                    <span th:text="${#temporals.format(n.bannerEnd, 'yyyy-MM-dd HH:mm')}">끝</span>
+                </p>
+                <div class="ntc-admin-actions">
+                    <a th:href="@{/admin/notices/{id}/edit(id=${n.noticeId})}" class="btn btn-sm" data-i18n="ad.edit">수정</a>
+                    <form th:action="@{/admin/notices/{id}/publish(id=${n.noticeId})}" method="post">
+                        <input type="hidden" name="published" th:value="${!n.published}">
+                        <button type="submit" class="btn btn-sm" th:attr="data-i18n=${n.published} ? 'ad.noticeHide' : 'ad.noticePublish'" th:text="${n.published ? '숨기기' : '공개하기'}">숨기기</button>
+                    </form>
+                    <form th:action="@{/admin/notices/{id}/delete(id=${n.noticeId})}" method="post" data-confirm="ad.confirmNoticeDelete">
+                        <button type="submit" class="btn btn-sm btn-danger" data-i18n="ad.delete">삭제</button>
+                    </form>
+                </div>
+            </div>
+        </article>
+    </div>
+
+    <div th:if="${#lists.isEmpty(result.items)}" class="empty-state">
+        <p class="empty-state__title" data-i18n="ad.noNotices">공지가 없어요.</p>
+    </div>
+
+    <nav th:if="${result.totalPages > 1}" class="pager" data-i18n-aria-label="prod.pager" aria-label="페이지 이동">
+        <a th:if="${result.page > 1}" class="pager__link pager__link--text" rel="prev" data-i18n="prod.prev"
+           th:href="@{/admin/notices(q=${result.q},audience=${result.filter},page=${result.page - 1})}">이전</a>
+        <a th:each="p : ${#numbers.sequence(result.startPage, result.endPage)}" class="pager__link"
+           th:classappend="${p == result.page ? 'is-current' : ''}" th:attr="aria-current=${p == result.page ? 'page' : null}"
+           th:text="${p}" th:href="@{/admin/notices(q=${result.q},audience=${result.filter},page=${p})}">1</a>
+        <a th:if="${result.page < result.totalPages}" class="pager__link pager__link--text" rel="next" data-i18n="prod.next"
+           th:href="@{/admin/notices(q=${result.q},audience=${result.filter},page=${result.page + 1})}">다음</a>
+    </nav>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

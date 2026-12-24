@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('작품 관리 - Kobo', 'title.adminProducts')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!-- 전체 작품 목록. 제목(한/일)·크리에이터 검색 + 상태·카테고리 필터
+     '판매 중지'를 누르면 마켓에서 사라지고 크리에이터가 다시 열 수 없음. 해제하면 '숨김' 상태로 돌아가고, 판매 재개는 크리에이터가 함 -->
+<main class="page container">
+    <div class="page-head">
+        <h1 class="page-title" data-i18n="ad.productsTitle">작품 관리</h1>
+    </div>
+    <nav th:replace="~{fragments/admin_nav :: nav('products')}"></nav>
+
+    <div th:if="${msgKey}" class="alert alert--success" role="status"><span th:data-i18n="${msgKey}">처리했어요.</span></div>
+
+    <form th:action="@{/admin/products}" method="get" class="filter-bar" role="search">
+        <input type="search" name="q" class="input" th:value="${result.q}" maxlength="50"
+               placeholder="작품명 또는 크리에이터" data-i18n-placeholder="ad.searchProduct">
+        <select name="status" class="select" data-autosubmit data-i18n-aria-label="ad.statusFilter" aria-label="상태">
+            <option value="ALL" th:selected="${result.filter == 'ALL'}" data-i18n="ad.allStatus">모든 상태</option>
+            <option value="ON_SALE" th:selected="${result.filter == 'ON_SALE'}" data-i18n="cprod.onSale">판매 중</option>
+            <option value="HIDDEN" th:selected="${result.filter == 'HIDDEN'}" data-i18n="cprod.hidden">숨김</option>
+            <option value="BLOCKED" th:selected="${result.filter == 'BLOCKED'}" data-i18n="ad.pstatus.BLOCKED">관리자 중지</option>
+            <option value="DELETED" th:selected="${result.filter == 'DELETED'}" data-i18n="ad.pstatus.DELETED">삭제됨</option>
+        </select>
+        <select name="category" class="select" data-autosubmit data-i18n-aria-label="ad.categoryFilter" aria-label="카테고리">
+            <option value="ALL" th:selected="${result.filter2 == 'ALL'}" data-i18n="ad.allCategory">모든 카테고리</option>
+            <option value="CHARACTER" th:selected="${result.filter2 == 'CHARACTER'}" data-i18n="cat.CHARACTER">캐릭터</option>
+            <option value="BACKGROUND" th:selected="${result.filter2 == 'BACKGROUND'}" data-i18n="cat.BACKGROUND">배경</option>
+            <option value="COSTUME" th:selected="${result.filter2 == 'COSTUME'}" data-i18n="cat.COSTUME">의상</option>
+            <option value="OTHER" th:selected="${result.filter2 == 'OTHER'}" data-i18n="cat.OTHER">기타</option>
+        </select>
+        <button type="submit" class="btn btn-sm" data-i18n="prod.searchBtn">검색</button>
+    </form>
+
+    <p class="result-info"><span class="result-info__count"><strong th:text="${#numbers.formatInteger(result.totalCount, 0, 'COMMA')}">0</strong><span data-i18n="prod.countUnit">개</span></span></p>
+
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+            <tr>
+                <th scope="col" class="num">No</th>
+                <th scope="col" data-i18n="cprod.colCategory">카테고리</th>
+                <th scope="col" data-i18n="cprod.colTitle">작품명</th>
+                <th scope="col" data-i18n="ad.colCreator">크리에이터</th>
+                <th scope="col" class="num" data-i18n="cprod.colPrice">가격</th>
+                <th scope="col" class="num" data-i18n="cprod.colSales">판매 수</th>
+                <th scope="col" data-i18n="cprod.colStatus">상태</th>
+                <th scope="col" data-i18n="cprod.colManage">관리</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="p : ${result.items}">
+                <td class="num" th:text="${p.productId}">1</td>
+                <td><span class="chip" th:classappend="'chip--' + ${p.category}" th:attr="data-i18n='cat.' + ${p.category}" th:text="${p.category}">CATEGORY</span></td>
+                <td><a th:href="@{/products/{id}(id=${p.productId})}" class="table-title"><th:block th:replace="~{fragments/dual :: title(${p.title}, ${p.titleJa})}"></th:block></a></td>
+                <td><a th:href="@{/creators/{id}(id=${p.sellerId})}" class="link" th:text="${p.sellerNickname}">크리에이터</a></td>
+                <td class="num price"><span th:text="${#numbers.formatInteger(p.price, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.point">P</span></td>
+                <td class="num"><span th:text="${#numbers.formatInteger(p.salesCount != null ? p.salesCount : 0, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.sales">건</span></td>
+                <td>
+                    <span th:if="${p.status == 'ON_SALE'}" class="badge badge--ok" data-i18n="cprod.onSale">판매 중</span>
+                    <span th:if="${p.status == 'HIDDEN'}" class="badge" data-i18n="cprod.hidden">숨김</span>
+                    <span th:if="${p.status == 'BLOCKED'}" class="badge badge--danger" data-i18n="ad.pstatus.BLOCKED">관리자 중지</span>
+                    <span th:if="${p.status == 'DELETED'}" class="badge" data-i18n="ad.pstatus.DELETED">삭제됨</span>
+                </td>
+                <td>
+                    <!-- back: 지금 보던 검색 조건으로 돌아오기 위한 값 -->
+                    <form th:if="${p.status != 'BLOCKED' and p.status != 'DELETED'}" th:action="@{/admin/products/{id}/block(id=${p.productId})}" method="post">
+                        <input type="hidden" name="back" th:value="${'?q=' + (result.q != null ? #uris.escapeQueryParam(result.q) : '') + '&status=' + result.filter + '&category=' + result.filter2 + '&page=' + result.page}">
+                        <button type="submit" class="btn btn-sm btn-danger" data-i18n="ad.block">판매 중지</button>
+                    </form>
+                    <form th:if="${p.status == 'BLOCKED'}" th:action="@{/admin/products/{id}/unblock(id=${p.productId})}" method="post">
+                        <input type="hidden" name="back" th:value="${'?q=' + (result.q != null ? #uris.escapeQueryParam(result.q) : '') + '&status=' + result.filter + '&category=' + result.filter2 + '&page=' + result.page}">
+                        <button type="submit" class="btn btn-sm" data-i18n="ad.unblock">중지 해제</button>
+                    </form>
+                </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(result.items)}">
+                <td colspan="8" class="empty-cell" data-i18n="ad.empty">조건에 맞는 항목이 없어요.</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <nav th:replace="~{fragments/admin_pager :: pager(${result}, '/admin/products')}"></nav>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

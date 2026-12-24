@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<!--
+    작품 카드 한 장. 작품 목록(/products)과 크리에이터 공개 프로필에서 같이 씀
+      사용법:  <th:block th:replace="~{fragments/product_card :: card(${p})}"></th:block>
+    제목은 한/일 제목을 같이 담는 조각(dual)으로 보여줌
+-->
+<li th:fragment="card(p)">
+    <a th:href="@{/products/{id}(id=${p.productId})}" class="product-card">
+        <span class="thumb">
+            <img th:src="@{${p.thumbnailUrl}}" th:alt="${p.title}" loading="lazy">
+        </span>
+        <span class="product-card__body">
+            <span class="chip" th:classappend="'chip--' + ${p.category}"
+                  th:attr="data-i18n='cat.' + ${p.category}" th:text="${p.category}">CATEGORY</span>
+            <h2 class="product-card__title"><th:block th:replace="~{fragments/dual :: title(${p.title}, ${p.titleJa})}"></th:block></h2>
+            <span class="product-card__meta">
+                <span class="product-card__creator" th:text="${p.sellerNickname}">크리에이터</span>
+                <span class="price"><span th:text="${#numbers.formatInteger(p.price, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.point">P</span></span>
+            </span>
+        </span>
+    </a>
+</li>
+</html>

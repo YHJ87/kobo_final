@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- 크리에이터 판매 통계
+     '판매'의 기준: 결제 완료(PAID) 주문 + 상품 상태 PAID/CONFIRMED (환불·취소 건 제외),
+     자기 작품을 자기가 산 경우(buyer = seller)는 제외 (AdminMapper 의 sales_count 와 같은 기준) -->
+<mapper namespace="com.kobo.kobo.mapper.StatsMapper">
+
+    <select id="selectSummary" resultType="com.kobo.kobo.dto.CreatorStatsDTO">
+        SELECT
+            (SELECT COUNT(*) FROM order_item oi JOIN orders o ON o.order_id = oi.order_id
+              WHERE oi.seller_id = #{sellerId} AND o.order_status = 'PAID'
+                AND oi.item_status IN ('PAID', 'CONFIRMED') AND o.buyer_id &lt;&gt; oi.seller_id) AS total_sales,
+            (SELECT COALESCE(SUM(oi.order_price), 0) FROM order_item oi JOIN orders o ON o.order_id = oi.order_id
+              WHERE oi.seller_id = #{sellerId} AND o.order_status = 'PAID'
+                AND oi.item_status IN ('PAID', 'CONFIRMED') AND o.buyer_id &lt;&gt; oi.seller_id) AS total_gross,
+            (SELECT COUNT(*) FROM order_item oi JOIN orders o ON o.order_id = oi.order_id
+              WHERE oi.seller_id = #{sellerId} AND o.order_status = 'PAID'
+                AND oi.item_status IN ('PAID', 'CONFIRMED') AND o.buyer_id &lt;&gt; oi.seller_id
+                AND o.ordered_at >= DATE_FORMAT(NOW(), '%Y-%m-01')) AS month_sales,
+            (SELECT COALESCE(SUM(oi.order_price), 0) FROM order_item oi JOIN orders o ON o.order_id = oi.order_id
+              WHERE oi.seller_id = #{sellerId} AND o.order_status = 'PAID'
+                AND oi.item_status IN ('PAID', 'CONFIRMED') AND o.buyer_id &lt;&gt; oi.seller_id
+                AND o.ordered_at >= DATE_FORMAT(NOW(), '%Y-%m-01')) AS month_gross,
+            (SELECT COUNT(*) FROM product WHERE seller_id = #{sellerId}) AS product_count,
+            (SELECT COUNT(*) FROM creator_follow WHERE creator_id = #{sellerId}) AS follower_count
+    </select>
+
+    <!-- 작품별: 판매 건수·금액·평균 별점 (집계를 따로 해서 조인으로 숫자가 부풀지 않게 했음) -->
+    <select id="selectProductStats" resultType="com.kobo.kobo.dto.ProductStatDTO">
+        SELECT p.product_id, p.title, p.title_ja, p.status,
+               COALESCE(s.sales_count, 0) AS sales_count,
+               COALESCE(s.gross_amount, 0) AS gross_amount,
+               r.avg_rating, COALESCE(r.review_count, 0) AS review_count
+        FROM product p
+                 LEFT JOIN (
+                     SELECT oi.product_id, COUNT(*) AS sales_count, SUM(oi.order_price) AS gross_amount
+                     FROM order_item oi JOIN orders o ON o.order_id = oi.order_id
+                     WHERE oi.seller_id = #{sellerId} AND o.order_status = 'PAID'
+                       AND oi.item_status IN ('PAID', 'CONFIRMED') AND o.buyer_id &lt;&gt; oi.seller_id
+                     GROUP BY oi.product_id
+                 ) s ON s.product_id = p.product_id
+                 LEFT JOIN (
+                     SELECT product_id, AVG(rating) AS avg_rating, COUNT(*) AS review_count
+                     FROM review WHERE hidden = 0 GROUP BY product_id
+                 ) r ON r.product_id = p.product_id
+        WHERE p.seller_id = #{sellerId}
+        ORDER BY sales_count DESC, p.created_at DESC
+    </select>
+
+    <!-- 최근 N일 일별 판매 (판매가 없는 날은 행이 없어서 서비스가 0 으로 채움) -->
+    <select id="selectDailySales" resultType="com.kobo.kobo.dto.DailySalesDTO">
+        SELECT DATE(o.ordered_at) AS day, COUNT(*) AS sales_count, SUM(oi.order_price) AS gross_amount
+        FROM order_item oi JOIN orders o ON o.order_id = oi.order_id
+        WHERE oi.seller_id = #{sellerId} AND o.order_status = 'PAID'
+          AND oi.item_status IN ('PAID', 'CONFIRMED') AND o.buyer_id &lt;&gt; oi.seller_id
+          AND o.ordered_at >= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+        GROUP BY DATE(o.ordered_at)
+        ORDER BY day
+    </select>
+</mapper>

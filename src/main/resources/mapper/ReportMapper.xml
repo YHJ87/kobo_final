@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- 작품 신고 -->
+<mapper namespace="com.kobo.kobo.mapper.ReportMapper">
+
+    <select id="selectTarget" resultType="com.kobo.kobo.dto.ReportTargetDTO">
+        SELECT product_id, seller_id, status FROM product WHERE product_id = #{productId}
+    </select>
+
+    <select id="countByReporter" resultType="int">
+        SELECT COUNT(*) FROM product_report WHERE product_id = #{productId} AND reporter_id = #{reporterId}
+    </select>
+
+    <!-- UNIQUE(product_id, reporter_id) 가 최종 방어선 (동시에 두 번 눌러도 한 건만) -->
+    <insert id="insertReport">
+        INSERT INTO product_report (product_id, reporter_id, reason, detail)
+        VALUES (#{productId}, #{reporterId}, #{reason}, #{detail})
+    </insert>
+
+    <select id="selectById" resultType="com.kobo.kobo.dto.ReportDTO">
+        SELECT report_id, product_id, reporter_id, reason, status FROM product_report WHERE report_id = #{reportId}
+    </select>
+
+    <update id="dismiss">
+        UPDATE product_report
+        SET status = 'DISMISSED', handled_at = NOW(), handled_by = #{adminId}
+        WHERE report_id = #{reportId} AND status = 'PENDING'
+    </update>
+
+    <update id="markActionTaken">
+        UPDATE product_report
+        SET status = 'ACTION_TAKEN', handled_at = NOW(), handled_by = #{adminId}
+        WHERE product_id = #{productId} AND status = 'PENDING'
+    </update>
+</mapper>

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('구매 내역 - Kobo', 'title.orders')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<main class="page container container--md">
+    <div class="page-head">
+        <h1 class="page-title" data-i18n="ord.title">구매 내역</h1>
+        <a th:href="@{/products}" class="btn btn-sm" data-i18n="ord.browseMarket">마켓 둘러보기</a>
+    </div>
+
+    <!-- 알림 메시지 (닫기 버튼은 kobo-ui.js 의 data-dismiss 가 처리) -->
+    <div th:if="${successMessage}" class="alert alert--success" role="status">
+        <span th:text="${successMessage}"></span>
+        <button type="button" class="alert__close" data-dismiss data-i18n-aria-label="common.close" aria-label="닫기">&times;</button>
+    </div>
+    <div th:if="${errorMessage}" class="alert alert--danger" role="alert">
+        <span th:text="${errorMessage}"></span>
+        <button type="button" class="alert__close" data-dismiss data-i18n-aria-label="common.close" aria-label="닫기">&times;</button>
+    </div>
+
+    <!-- 구매 내역이 없는 경우 -->
+    <div th:if="${#lists.isEmpty(orders)}" class="empty">
+        <svg class="empty__mark" aria-hidden="true"><use href="#kobo-mark"/></svg>
+        <p data-i18n="ord.emptyText">아직 구매한 작품이 없어요.</p>
+        <a th:href="@{/products}" class="btn btn-primary" data-i18n="ord.emptyBtn">작품 구경하러 가기</a>
+    </div>
+
+    <!-- 주문별 카드 목록 -->
+    <article th:each="order : ${orders}" class="card order">
+        <!-- 주문 카드 상단 -->
+        <header class="order__head">
+            <div>
+                <span class="order__date" th:text="${#temporals.format(order.orderedAt, 'yyyy.MM.dd HH:mm')}">2026.12.01 12:00</span>
+                <span class="meta"><span class="meta-label" data-i18n="ord.orderNoPrefix">주문번호</span><span th:text="${order.merchantUid}">KOBO_123456</span></span>
+            </div>
+            <div class="order__head-actions">
+                <span class="badge badge--ok" th:if="${order.orderStatus == 'PAID'}" data-i18n="ord.statusPaid">결제 완료</span>
+                <span class="badge badge--danger" th:if="${order.orderStatus == 'CANCELED'}" data-i18n="ord.statusCanceled">주문 취소</span>
+                <span class="badge" th:if="${order.orderStatus != 'PAID' and order.orderStatus != 'CANCELED'}" th:text="${order.orderStatus}">상태</span>
+
+                <!-- 모든 작품이 PAID(미확정/미다운로드) 상태일 때만 전체 주문 취소 버튼 표시 -->
+                <form th:if="${order.cancelable}" th:action="@{/orders/{id}/cancel(id=${order.orderId})}" method="post"
+                      data-confirm="ord.confirmCancel">
+                    <button type="submit" class="btn btn-sm btn-danger" data-i18n="ord.cancelBtn">주문 취소</button>
+                </form>
+            </div>
+        </header>
+
+        <!-- 주문 작품 목록 -->
+        <div class="order__body">
+            <div th:each="item : ${order.items}" class="order-item">
+                <div class="order-item__main">
+                    <span class="thumb thumb--square">
+                        <img th:src="@{${item.thumbnailUrl != null ? item.thumbnailUrl : '/images/default-thumb.png'}}" th:alt="${item.productTitle}" loading="lazy">
+                    </span>
+                    <div>
+                        <a th:href="@{/products/{id}(id=${item.productId})}" class="order-item__title"><th:block th:replace="~{fragments/dual :: title(${item.productTitle}, ${item.productTitleJa})}"></th:block></a>
+                        <div class="meta"><span class="meta-label" data-i18n="ord.creatorPrefix">크리에이터</span><span th:text="${item.sellerNickname}">크리에이터</span></div>
+                        <div class="price"><span th:text="${#numbers.formatInteger(item.orderPrice, 0, 'COMMA')}">10,000</span><span class="unit" data-i18n="unit.point">P</span></div>
+                    </div>
+                </div>
+
+                <!-- 작품별 액션 -->
+                <div class="order-item__actions">
+                    <!-- PAID 상태: 첫 다운로드 시 구매확정 안내 -->
+                    <a th:if="${item.itemStatus == 'PAID' and item.fileUrl != null}"
+                       th:href="@{/orders/items/{id}/download(id=${item.orderItemId})}"
+                       data-confirm="ord.confirmFirstDownload"
+                       class="btn btn-sm btn-primary" data-i18n="ord.downloadBtn">파일 다운로드</a>
+                    <!-- CONFIRMED 상태: 바로 다시 다운로드 -->
+                    <a th:if="${item.itemStatus == 'CONFIRMED' and item.fileUrl != null}"
+                       th:href="@{/orders/items/{id}/download(id=${item.orderItemId})}"
+                       class="btn btn-sm btn-primary" data-i18n="ord.redownloadBtn">다시 다운로드</a>
+
+                    <!-- 수동 구매확정 (PAID 상태일 때만) -->
+                    <form th:if="${item.itemStatus == 'PAID'}" th:action="@{/orders/items/{id}/confirm(id=${item.orderItemId})}" method="post"
+                          data-confirm="ord.confirmPurchase">
+                        <button type="submit" class="btn btn-sm btn-mint" data-i18n="ord.confirmBtn">구매 확정</button>
+                    </form>
+
+                    <!-- 상태 배지 -->
+                    <span th:if="${item.itemStatus == 'CONFIRMED'}" class="badge badge--ok" data-i18n="ord.confirmedBadge">구매 확정됨</span>
+                    <span th:if="${item.itemStatus == 'CANCELED'}" class="badge badge--danger" data-i18n="ord.canceledBadge">취소됨</span>
+                    <span th:if="${item.itemStatus != 'PAID' and item.itemStatus != 'CONFIRMED' and item.itemStatus != 'CANCELED'}"
+                          class="badge badge--warn" th:text="${item.itemStatus}">상태</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 결제 금액 요약 -->
+        <footer class="order__foot">
+            <span><span class="meta-label" data-i18n="ord.totalSum">작품 금액</span><strong th:text="${#numbers.formatInteger(order.totalAmount, 0, 'COMMA')}">0</strong><span class="unit" data-i18n="unit.point">P</span></span>
+            <span th:if="${order.usedPoint > 0}"><span class="meta-label" data-i18n="ord.usedPoint">사용한 포인트</span><strong class="text-danger">-<span th:text="${#numbers.formatInteger(order.usedPoint, 0, 'COMMA')}">0</span></strong><span class="unit" data-i18n="unit.point">P</span></span>
+            <!-- 결제 금액: Stripe(일본) 결제 건은 엔(¥), 그 외(Toss·포인트 전액)는 원/ウォン 으로 표시 -->
+            <span th:if="${order.paidInJpy}"><span class="meta-label" data-i18n="ord.paySum">결제 금액</span><strong>¥<span th:text="${#numbers.formatInteger(order.payAmountJpy, 0, 'COMMA')}">0</span></strong><span class="unit">JPY</span></span>
+            <span th:unless="${order.paidInJpy}"><span class="meta-label" data-i18n="ord.paySum">결제 금액</span><strong th:text="${#numbers.formatInteger(order.payAmount, 0, 'COMMA')}">0</strong><span class="unit" data-i18n="unit.won">원</span></span>
+        </footer>
+    </article>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

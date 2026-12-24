@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('문의하기 - Kobo', 'title.inquiryNew')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!-- 문의 작성. 실패하면 쓴 내용을 그대로 다시 채워 줌 -->
+<main class="page container container--md">
+    <h1 class="page-title" data-i18n="inq.newTitle">문의하기</h1>
+
+    <div th:if="${errorKey}" class="alert alert--danger" role="alert"><span th:data-i18n="${errorKey}">문의를 보내지 못했어요.</span></div>
+
+    <form th:action="@{/inquiries}" method="post" class="card inq-form">
+        <div class="field">
+            <label for="iqCat" class="label" data-i18n="inq.catLabel">문의 종류</label>
+            <select id="iqCat" name="category" class="select" required>
+                <option value="ACCOUNT" th:selected="${form_category == 'ACCOUNT'}" data-i18n="inq.cat.ACCOUNT">계정·로그인</option>
+                <option value="PAYMENT" th:selected="${form_category == 'PAYMENT'}" data-i18n="inq.cat.PAYMENT">결제·환불</option>
+                <option value="PRODUCT" th:selected="${form_category == 'PRODUCT'}" data-i18n="inq.cat.PRODUCT">작품·다운로드</option>
+                <option value="CREATOR" th:selected="${form_category == 'CREATOR'}" data-i18n="inq.cat.CREATOR">크리에이터·정산</option>
+                <option value="BUG" th:selected="${form_category == 'BUG'}" data-i18n="inq.cat.BUG">오류 제보</option>
+                <option value="OTHER" th:selected="${form_category == 'OTHER' or form_category == null}" data-i18n="inq.cat.OTHER">기타</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="iqTitle" class="label" data-i18n="inq.titleLabel">제목</label>
+            <input id="iqTitle" type="text" name="title" class="input" maxlength="100" required th:value="${form_title}"
+                   placeholder="한 줄로 요약해 주세요" data-i18n-placeholder="inq.titlePh">
+        </div>
+        <div class="field">
+            <label for="iqContent" class="label" data-i18n="inq.contentLabel">내용</label>
+            <textarea id="iqContent" name="content" class="textarea" rows="8" maxlength="2000" required th:text="${form_content}"
+                      placeholder="상황을 자세히 적어 주세요. (주문 번호가 있다면 함께 적어 주세요)" data-i18n-placeholder="inq.contentPh"></textarea>
+            <p class="meta" data-i18n="inq.contentHint">비밀번호나 카드 번호는 적지 마세요. (최대 2,000자)</p>
+        </div>
+        <div class="form-actions">
+            <a th:href="@{/inquiries}" class="btn" data-i18n="inq.cancel">취소</a>
+            <button type="submit" class="btn btn-primary" data-i18n="inq.submit">문의 보내기</button>
+        </div>
+    </form>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

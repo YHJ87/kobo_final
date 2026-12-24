@@ -1,0 +1,299 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- 관리자 화면 조회
+     - 검색어·필터는 모두 #{} 바인딩이고, ORDER BY 는 고정 문장이라 SQL 주입 위험이 없음
+     - LIKE 는 ESCAPE '!' 로 검색어 속 % _ 가 '전부 일치'로 동작하지 않게 막음 (패턴은 AdminService 가 만듦) -->
+<mapper namespace="com.kobo.kobo.mapper.AdminMapper">
+
+    <!-- 1. 대시보드 숫자 (한 번에 가져옴). '이번 달' = 이번 달 1일 0시부터 -->
+    <select id="selectStats" resultType="com.kobo.kobo.dto.AdminStatsDTO">
+        SELECT
+            (SELECT COUNT(*) FROM member) AS member_count,
+            (SELECT COUNT(*) FROM member WHERE role = 'ROLE_CREATOR') AS creator_count,
+            (SELECT COUNT(*) FROM creator_application WHERE status = 'PENDING') AS pending_applications,
+            (SELECT COUNT(*) FROM product) AS product_count,
+            (SELECT COUNT(*) FROM product WHERE status = 'ON_SALE') AS on_sale_count,
+            (SELECT COUNT(*) FROM product WHERE status = 'BLOCKED') AS blocked_count,
+            (SELECT COUNT(*) FROM orders WHERE order_status = 'PAID' AND ordered_at >= CURDATE()) AS today_orders,
+            (SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE order_status = 'PAID' AND ordered_at >= CURDATE()) AS today_sales,
+            (SELECT COUNT(*) FROM orders WHERE order_status = 'PAID' AND ordered_at >= DATE_FORMAT(NOW(), '%Y-%m-01')) AS month_orders,
+            (SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE order_status = 'PAID' AND ordered_at >= DATE_FORMAT(NOW(), '%Y-%m-01')) AS month_sales,
+            (SELECT COALESCE(SUM(pay_amount), 0) FROM point_charge WHERE created_at >= DATE_FORMAT(NOW(), '%Y-%m-01')) AS month_charge,
+            (SELECT COALESCE(SUM(fee_amount), 0) FROM settlement WHERE reversed_at IS NULL AND settled_at >= DATE_FORMAT(NOW(), '%Y-%m-01')) AS month_fee,
+            (SELECT COALESCE(SUM(creator_balance), 0) FROM member) AS creator_balance_total,
+            (SELECT COUNT(*) FROM payout_request WHERE status = 'REQUESTED') AS pending_payouts,
+            (SELECT COALESCE(SUM(amount), 0) FROM payout_request WHERE status = 'REQUESTED') AS pending_payout_amount,
+            (SELECT COUNT(*) FROM product_report WHERE status = 'PENDING') AS pending_reports,
+            (SELECT COUNT(*) FROM inquiry WHERE status = 'OPEN') AS pending_inquiries,
+            (SELECT COALESCE(SUM(point_balance), 0) FROM member) AS point_balance_total
+    </select>
+
+    <!-- 2. 거래(주문) -->
+    <sql id="orderWhere">
+        WHERE 1 = 1
+        <if test="status != null and status != 'ALL'">
+            AND o.order_status = #{status}
+        </if>
+        <if test="pattern != null">
+            AND (o.merchant_uid LIKE #{pattern} ESCAPE '!'
+                 OR m.email LIKE #{pattern} ESCAPE '!'
+                 OR m.nickname LIKE #{pattern} ESCAPE '!')
+        </if>
+    </sql>
+
+    <select id="searchOrders" resultType="com.kobo.kobo.dto.AdminOrderDTO">
+        SELECT o.order_id, o.merchant_uid, o.imp_uid, o.total_amount, o.used_point, o.pay_amount,
+               o.order_status, o.ordered_at, o.canceled_by, o.cancel_reason, o.canceled_at,
+               m.email AS buyer_email, m.nickname AS buyer_nickname,
+               (SELECT COUNT(*) FROM order_item oi WHERE oi.order_id = o.order_id) AS item_count,
+               (SELECT p.title FROM order_item oi JOIN product p ON p.product_id = oi.product_id
+                WHERE oi.order_id = o.order_id ORDER BY oi.order_item_id LIMIT 1) AS first_title,
+               (SELECT p.title_ja FROM order_item oi JOIN product p ON p.product_id = oi.product_id
+                WHERE oi.order_id = o.order_id ORDER BY oi.order_item_id LIMIT 1) AS first_title_ja
+        FROM orders o
+                 JOIN member m ON m.member_id = o.buyer_id
+        <include refid="orderWhere"/>
+        ORDER BY o.ordered_at DESC, o.order_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!-- 현재 페이지 주문들에 담긴 작품 목록을 한 번에 조회 (주문마다 따로 조회하지 않음) -->
+    <select id="selectOrderItems" resultType="com.kobo.kobo.dto.AdminOrderItemDTO">
+        SELECT oi.order_id, oi.order_item_id, oi.product_id, p.title, p.title_ja,
+               oi.order_price, oi.item_status, sm.nickname AS seller_nickname
+        FROM order_item oi
+                 JOIN product p ON p.product_id = oi.product_id
+                 JOIN member sm ON sm.member_id = oi.seller_id
+        WHERE oi.order_id IN
+        <foreach collection="orderIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY oi.order_id, oi.order_item_id
+    </select>
+
+    <select id="countOrders" resultType="int">
+        SELECT COUNT(*)
+        FROM orders o
+                 JOIN member m ON m.member_id = o.buyer_id
+        <include refid="orderWhere"/>
+    </select>
+
+    <!-- 3. 회원 (password 는 조회하지 않음) -->
+    <sql id="memberWhere">
+        WHERE 1 = 1
+        <if test="role != null and role != 'ALL'">
+            AND m.role = #{role}
+        </if>
+        <if test="pattern != null">
+            AND (m.email LIKE #{pattern} ESCAPE '!' OR m.nickname LIKE #{pattern} ESCAPE '!')
+        </if>
+    </sql>
+
+    <select id="searchMembers" resultType="com.kobo.kobo.dto.AdminMemberDTO">
+        SELECT m.member_id, m.email, m.nickname, m.role, m.point_balance, m.creator_balance, m.created_at,
+               m.status, m.suspended_reason
+        FROM member m
+        <include refid="memberWhere"/>
+        <!-- 관리자 → 크리에이터 → 일반 회원 순, 같은 역할 안에서는 최근 가입순 -->
+        ORDER BY CASE m.role WHEN 'ROLE_ADMIN' THEN 0 WHEN 'ROLE_CREATOR' THEN 1 ELSE 2 END,
+                 m.created_at DESC, m.member_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countMembers" resultType="int">
+        SELECT COUNT(*) FROM member m
+        <include refid="memberWhere"/>
+    </select>
+
+    <!-- 4. 작품 -->
+    <sql id="productWhere">
+        WHERE 1 = 1
+        <if test="status != null and status != 'ALL'">
+            AND p.status = #{status}
+        </if>
+        <if test="category != null and category != 'ALL'">
+            AND p.category = #{category}
+        </if>
+        <if test="pattern != null">
+            AND (p.title LIKE #{pattern} ESCAPE '!'
+                 OR p.title_ja LIKE #{pattern} ESCAPE '!'
+                 OR m.nickname LIKE #{pattern} ESCAPE '!')
+        </if>
+    </sql>
+
+    <select id="searchProducts" resultType="com.kobo.kobo.dto.AdminProductDTO">
+        SELECT p.product_id, p.seller_id, m.nickname AS seller_nickname, p.category, p.title, p.title_ja,
+               p.price, p.status, p.created_at,
+               (SELECT COUNT(*)
+                FROM order_item oi JOIN orders o ON o.order_id = oi.order_id
+                WHERE oi.product_id = p.product_id
+                  AND o.order_status = 'PAID'
+                  AND oi.item_status IN ('PAID', 'CONFIRMED')
+                  AND o.buyer_id &lt;&gt; oi.seller_id) AS sales_count
+        FROM product p
+                 JOIN member m ON m.member_id = p.seller_id
+        <include refid="productWhere"/>
+        ORDER BY p.created_at DESC, p.product_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countProducts" resultType="int">
+        SELECT COUNT(*)
+        FROM product p
+                 JOIN member m ON m.member_id = p.seller_id
+        <include refid="productWhere"/>
+    </select>
+
+    <!-- 회원 정지/해제. 관리자 계정은 정지할 수 없고, 정상(ACTIVE)인 회원만 정지됨 -->
+    <update id="suspendMember">
+        UPDATE member SET status = 'SUSPENDED', suspended_reason = #{reason}
+        WHERE member_id = #{memberId} AND status = 'ACTIVE' AND role &lt;&gt; 'ROLE_ADMIN'
+    </update>
+
+    <update id="unsuspendMember">
+        UPDATE member SET status = 'ACTIVE', suspended_reason = NULL
+        WHERE member_id = #{memberId} AND status = 'SUSPENDED'
+    </update>
+
+    <!-- 작품 중지: 마켓·검색에서 사라지고(ON_SALE 이 아니라서), 크리에이터가 스스로 되돌릴 수 없음 -->
+    <update id="blockProduct">
+        UPDATE product SET status = 'BLOCKED' WHERE product_id = #{productId} AND status NOT IN ('BLOCKED', 'DELETED')
+    </update>
+
+    <!-- 중지 해제: '숨김'으로 돌려놓음. 판매를 다시 여는 건 크리에이터가 직접 함 -->
+    <update id="unblockProduct">
+        UPDATE product SET status = 'HIDDEN' WHERE product_id = #{productId} AND status = 'BLOCKED'
+    </update>
+
+    <!-- 5. 포인트 충전 / 정산 최근 내역 -->
+    <select id="recentCharges" resultType="com.kobo.kobo.dto.PointChargeDTO">
+        SELECT c.charge_id, c.member_id, c.merchant_uid, c.tx_key, c.pay_amount, c.base_point, c.bonus_point,
+               c.bonus_rate, c.created_at, m.nickname AS member_nickname, m.email AS member_email
+        FROM point_charge c
+                 JOIN member m ON m.member_id = c.member_id
+        ORDER BY c.created_at DESC, c.charge_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="recentSettlements" resultType="com.kobo.kobo.dto.AdminSettlementDTO">
+        SELECT s.settlement_id, s.seller_id, m.nickname AS seller_nickname, p.title AS product_title,
+               p.title_ja AS product_title_ja, s.gross_amount, s.fee_amount, s.net_amount, s.settled_at, s.reversed_at
+        FROM settlement s
+                 JOIN member m ON m.member_id = s.seller_id
+                 JOIN order_item oi ON oi.order_item_id = s.order_item_id
+                 JOIN product p ON p.product_id = oi.product_id
+        ORDER BY s.settled_at DESC, s.settlement_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 6. 정산 지급 요청 목록 (신청자 닉네임·이메일 검색) -->
+    <sql id="payoutWhere">
+        WHERE 1 = 1
+        <if test="status != null and status != 'ALL'">
+            AND pr.status = #{status}
+        </if>
+        <if test="pattern != null">
+            AND (m.nickname LIKE #{pattern} ESCAPE '!' OR m.email LIKE #{pattern} ESCAPE '!')
+        </if>
+    </sql>
+
+    <!-- 처리 대기(REQUESTED)를 맨 위로, 그 안에서는 오래된 신청부터 (먼저 신청한 사람 먼저 처리) -->
+    <select id="searchPayouts" resultType="com.kobo.kobo.dto.PayoutDTO">
+        SELECT pr.payout_id, pr.seller_id, m.nickname AS seller_nickname, m.email AS seller_email,
+               pr.amount, pr.account_memo, pr.status, pr.reject_reason, pr.requested_at, pr.processed_at
+        FROM payout_request pr
+                 JOIN member m ON m.member_id = pr.seller_id
+        <include refid="payoutWhere"/>
+        ORDER BY CASE pr.status WHEN 'REQUESTED' THEN 0 ELSE 1 END,
+                 CASE pr.status WHEN 'REQUESTED' THEN pr.requested_at END ASC,
+                 pr.requested_at DESC, pr.payout_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPayouts" resultType="int">
+        SELECT COUNT(*)
+        FROM payout_request pr
+                 JOIN member m ON m.member_id = pr.seller_id
+        <include refid="payoutWhere"/>
+    </select>
+
+    <!-- 7. 작품 신고 목록 (작품명·신고자 검색). report_count = 같은 작품의 처리 대기 신고 수 -->
+    <sql id="reportWhere">
+        WHERE 1 = 1
+        <if test="status != null and status != 'ALL'">
+            AND r.status = #{status}
+        </if>
+        <if test="pattern != null">
+            AND (p.title LIKE #{pattern} ESCAPE '!' OR p.title_ja LIKE #{pattern} ESCAPE '!'
+                 OR rm.nickname LIKE #{pattern} ESCAPE '!')
+        </if>
+    </sql>
+
+    <select id="searchReports" resultType="com.kobo.kobo.dto.ReportDTO">
+        SELECT r.report_id, r.product_id, p.title AS product_title, p.title_ja AS product_title_ja,
+               p.status AS product_status, p.seller_id, sm.nickname AS seller_nickname,
+               r.reporter_id, rm.nickname AS reporter_nickname, r.reason, r.detail, r.status,
+               (SELECT COUNT(*) FROM product_report x WHERE x.product_id = r.product_id AND x.status = 'PENDING') AS report_count,
+               r.created_at, r.handled_at
+        FROM product_report r
+                 JOIN product p ON p.product_id = r.product_id
+                 JOIN member sm ON sm.member_id = p.seller_id
+                 JOIN member rm ON rm.member_id = r.reporter_id
+        <include refid="reportWhere"/>
+        ORDER BY CASE r.status WHEN 'PENDING' THEN 0 ELSE 1 END, r.created_at DESC, r.report_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countReports" resultType="int">
+        SELECT COUNT(*)
+        FROM product_report r
+                 JOIN product p ON p.product_id = r.product_id
+                 JOIN member rm ON rm.member_id = r.reporter_id
+        <include refid="reportWhere"/>
+    </select>
+
+    <!-- 8. 관리자 작업 기록 -->
+    <sql id="auditWhere">
+        WHERE 1 = 1
+        <if test="action != null and action != 'ALL'">
+            AND a.action = #{action}
+        </if>
+        <if test="pattern != null">
+            AND (am.nickname LIKE #{pattern} ESCAPE '!' OR a.detail LIKE #{pattern} ESCAPE '!')
+        </if>
+    </sql>
+
+    <select id="searchAudit" resultType="com.kobo.kobo.dto.AuditLogDTO">
+        SELECT a.log_id, a.admin_id, am.nickname AS admin_nickname, a.action, a.target_type, a.target_id,
+               a.detail, a.created_at,
+               <!-- 대상 이름: 번호(#12)만 보이면 알아보기 어려워서 종류별로 이름을 찾아옴 (지워졌으면 NULL) -->
+               CASE a.target_type
+                   WHEN 'PRODUCT' THEN (SELECT p.title FROM product p WHERE p.product_id = a.target_id)
+                   WHEN 'MEMBER'  THEN (SELECT x.nickname FROM member x WHERE x.member_id = a.target_id)
+                   WHEN 'ORDER'   THEN (SELECT o.merchant_uid FROM orders o WHERE o.order_id = a.target_id)
+                   WHEN 'PAYOUT'  THEN (SELECT x.nickname FROM payout_request pr JOIN member x ON x.member_id = pr.seller_id
+                                        WHERE pr.payout_id = a.target_id)
+                   WHEN 'REPORT'  THEN (SELECT p.title FROM product_report r JOIN product p ON p.product_id = r.product_id
+                                        WHERE r.report_id = a.target_id)
+                   WHEN 'INQUIRY' THEN (SELECT q.title FROM inquiry q WHERE q.inquiry_id = a.target_id)
+                   WHEN 'REVIEW'  THEN (SELECT p.title FROM review rv JOIN product p ON p.product_id = rv.product_id
+                                        WHERE rv.review_id = a.target_id)
+                   WHEN 'NOTICE'  THEN (SELECT nt.title_ko FROM notice nt WHERE nt.notice_id = a.target_id)
+                   WHEN 'CREATOR_APPLICATION' THEN (SELECT x.nickname FROM creator_application ca JOIN member x ON x.member_id = ca.member_id
+                                                    WHERE ca.app_id = a.target_id)
+               END AS target_label
+        FROM admin_audit_log a
+                 JOIN member am ON am.member_id = a.admin_id
+        <include refid="auditWhere"/>
+        ORDER BY a.created_at DESC, a.log_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countAudit" resultType="int">
+        SELECT COUNT(*)
+        FROM admin_audit_log a
+                 JOIN member am ON am.member_id = a.admin_id
+        <include refid="auditWhere"/>
+    </select>
+
+</mapper>

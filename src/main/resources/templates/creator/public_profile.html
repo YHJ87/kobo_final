@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/head :: head(${profile.nickname} + ' - Kobo', null)}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!--
+    크리에이터 공개 프로필 (누구나 볼 수 있음)
+      - 마이페이지 프로필 헤더(.pf)와 같은 디자인: 헤더 색 → 겹친 프로필 사진 → 닉네임 → 소개글
+      - 공개 정보만: 닉네임·소개글·사진·가입일·팔로워 수·판매 중인 작품 (이메일·잔액은 없음)
+      - 팔로우/팔로우 취소 버튼 (로그인 필요 · 내 프로필에는 버튼 대신 '프로필 수정')
+-->
+<main class="page container container--md">
+
+    <div th:if="${errorKey}" class="alert alert--danger" role="alert"><span th:data-i18n="${errorKey}">오류</span></div>
+
+    <section class="pf" aria-labelledby="pfName">
+        <div class="pf__cover" th:classappend="'pf__cover--' + ${profile.coverColor}" aria-hidden="true"></div>
+
+        <div class="pf__body">
+            <th:block th:replace="~{fragments/avatar :: avatar(${profile.nickname}, ${profile.profileImage}, 'avatar--xl pf__avatar')}"></th:block>
+
+            <div class="pf__actions">
+                <a th:if="${isMe}" th:href="@{/mypage/profile}" class="btn btn-sm" data-i18n="pf.edit">프로필 수정</a>
+
+                <th:block th:unless="${isMe}">
+                    <!-- 팔로우 중이 아니면 '팔로우', 중이면 '팔로잉(누르면 취소)'. 로그인하지 않았다면 누르는 순간 로그인 화면으로 감 -->
+                    <form th:if="${!following}" th:action="@{/creators/{id}/follow(id=${profile.memberId})}" method="post">
+                        <button type="submit" class="btn btn-primary btn-sm" data-i18n="fl.follow">팔로우</button>
+                    </form>
+                    <form th:if="${following}" th:action="@{/creators/{id}/unfollow(id=${profile.memberId})}" method="post">
+                        <button type="submit" class="btn btn-sm btn-following" data-i18n="fl.following">팔로잉</button>
+                    </form>
+                </th:block>
+            </div>
+
+            <h1 id="pfName" class="pf__name">
+                <span th:text="${profile.nickname}">닉네임</span>
+                <span class="badge badge--ink" data-i18n="mypage.creatorBadge">크리에이터</span>
+            </h1>
+
+            <p th:if="${profile.bio != null and !#strings.isEmpty(profile.bio)}" class="pf__bio" th:text="${profile.bio}">소개글</p>
+
+            <p class="pf__meta">
+                <span><span data-i18n="fl.followers">팔로워</span> <strong th:text="${#numbers.formatInteger(profile.followerCount, 0, 'COMMA')}">0</strong></span>
+                <span class="pf__dot" aria-hidden="true">·</span>
+                <span><span data-i18n="fl.works">작품</span> <strong th:text="${#numbers.formatInteger(profile.productCount, 0, 'COMMA')}">0</strong></span>
+                <span class="pf__dot" aria-hidden="true">·</span>
+                <span><span data-i18n="pf.joined">가입일</span> <span th:text="${#temporals.format(profile.createdAt, 'yyyy.MM.dd')}">2026.01.01</span></span>
+            </p>
+        </div>
+    </section>
+
+    <section class="section-gap">
+        <h2 class="section-title" data-i18n="fl.worksTitle">판매 중인 작품</h2>
+        <ul th:if="${!#lists.isEmpty(products)}" class="product-grid">
+            <th:block th:each="p : ${products}">
+                <th:block th:replace="~{fragments/product_card :: card(${p})}"></th:block>
+            </th:block>
+        </ul>
+        <div th:if="${#lists.isEmpty(products)}" class="empty">
+            <svg class="empty__mark" aria-hidden="true"><use href="#kobo-mark"/></svg>
+            <p data-i18n="fl.worksEmpty">아직 판매 중인 작품이 없어요.</p>
+        </div>
+    </section>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

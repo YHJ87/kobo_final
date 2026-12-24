@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/head :: head(${product.title} + ' - Kobo', null)}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!--
+    작품 상세 화면
+      - 미리보기 여러 장: 대표 이미지 + 미리보기들을 작은 사진으로 나열, 누르면 큰 사진이 바뀜 (kobo-ui.js)
+      - 한/일 제목(dual 조각), 크리에이터 이름 → 공개 프로필 링크
+      - 이용 범위 표시 (개인 이용 / 상업 이용 / 수정·가공 / 크레딧 / 재배포)
+      - 구매 상태에 따라 버튼이 달라짐: 내 작품 → '작품 수정', 이미 구매 → '구매 완료', 그 외 → 장바구니 / 바로 구매
+      - '바로 구매하기' = 그 작품 하나만 결제(direct=true). 막히면 이 화면으로 돌아와 안내가 뜸
+      - 구매자 리뷰 (별점 평균, 목록, 작성/수정/삭제)
+-->
+<main class="page container container--md">
+
+    <!-- 장바구니 담기 실패·바로 구매 불가 등 서버 안내 (errorMsg: 장바구니, errorMessage: 결제 화면에서 돌아온 경우) -->
+    <div th:if="${errorMsg}" class="alert alert--danger" role="alert">
+        <span th:text="${errorMsg}"></span>
+    </div>
+    <div th:if="${errorMessage}" class="alert alert--danger" role="alert">
+        <span th:text="${errorMessage}"></span>
+    </div>
+
+    <div class="detail">
+        <!-- 좌측: 큰 이미지 + 미리보기 -->
+        <div class="gallery">
+            <div class="thumb detail__thumb">
+                <img id="galleryMain" th:src="@{${product.thumbnailUrl}}" th:alt="${product.title}">
+            </div>
+            <!-- 미리보기가 있을 때만 작은 사진 줄을 보여줌 (대표 이미지 + 미리보기들) -->
+            <ul th:if="${!#lists.isEmpty(product.previews)}" class="gallery__thumbs" data-i18n-aria-label="detail.gallery" aria-label="미리보기">
+                <li>
+                    <button type="button" class="gallery__btn is-active" th:attr="data-gallery-src=@{${product.thumbnailUrl}}">
+                        <img th:src="@{${product.thumbnailUrl}}" alt="" loading="lazy">
+                    </button>
+                </li>
+                <li th:each="pv : ${product.previews}">
+                    <button type="button" class="gallery__btn" th:attr="data-gallery-src=@{${pv.imageUrl}}">
+                        <img th:src="@{${pv.imageUrl}}" alt="" loading="lazy">
+                    </button>
+                </li>
+            </ul>
+        </div>
+
+        <!-- 우측 정보 및 구매 액션 -->
+        <div>
+            <span class="chip" th:classappend="'chip--' + ${product.category}"
+                  th:attr="data-i18n='cat.' + ${product.category}" th:text="${product.category}">CATEGORY</span>
+            <h1 class="detail__title"><th:block th:replace="~{fragments/dual :: title(${product.title}, ${product.titleJa})}"></th:block></h1>
+
+            <!-- 평균 별점 (리뷰가 있을 때만). 누르면 아래 리뷰 영역으로 이동 -->
+            <p th:if="${reviewSummary != null and reviewSummary.reviewCount != null and reviewSummary.reviewCount > 0}" class="detail__rating">
+                <a href="#reviews" class="rating-link">
+                    <span class="stars" aria-hidden="true" th:style="'--pct:' + ${reviewSummary.avgPercent} + '%'"></span>
+                    <strong th:text="${reviewSummary.avgText}">4.5</strong>
+                    <span class="rating-link__count">(<span th:text="${reviewSummary.reviewCount}">3</span>)</span>
+                </a>
+            </p>
+
+            <!-- 크리에이터 이름을 공개 프로필 링크로 -->
+            <p class="detail__creator">
+                <span class="meta-label" data-i18n="detail.creator">크리에이터</span>
+                <a th:href="@{/creators/{id}(id=${product.sellerId})}" class="creator-link"><strong th:text="${product.sellerNickname}">작가명</strong></a>
+            </p>
+
+            <p class="detail__price price">
+                <span th:text="${#numbers.formatInteger(product.price, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.point">P</span>
+            </p>
+
+            <!-- 이용 범위: 개인 이용은 항상 가능, 재배포·재판매는 항상 불가. 나머지는 크리에이터가 정함 -->
+            <section class="license" aria-labelledby="licTitle">
+                <h2 id="licTitle" class="license__title" data-i18n="lic.title">이용 범위</h2>
+                <ul class="license__list">
+                    <li class="license__item is-yes"><span class="license__mark" aria-hidden="true">✓</span><span data-i18n="lic.personal">개인 이용</span><span class="sr-only" data-i18n="lic.ok">가능</span></li>
+                    <li class="license__item" th:classappend="${product.licenseCommercial ? 'is-yes' : 'is-no'}">
+                        <span class="license__mark" aria-hidden="true" th:text="${product.licenseCommercial ? '✓' : '✕'}">✕</span>
+                        <span data-i18n="lic.commercial">상업적 이용</span>
+                        <span class="sr-only" th:attr="data-i18n=${product.licenseCommercial ? 'lic.ok' : 'lic.ng'}" th:text="${product.licenseCommercial ? '가능' : '불가'}">불가</span>
+                    </li>
+                    <li class="license__item" th:classappend="${product.licenseModify ? 'is-yes' : 'is-no'}">
+                        <span class="license__mark" aria-hidden="true" th:text="${product.licenseModify ? '✓' : '✕'}">✕</span>
+                        <span data-i18n="lic.modify">수정·가공</span>
+                        <span class="sr-only" th:attr="data-i18n=${product.licenseModify ? 'lic.ok' : 'lic.ng'}" th:text="${product.licenseModify ? '가능' : '불가'}">불가</span>
+                    </li>
+                    <li class="license__item is-no">
+                        <span class="license__mark" aria-hidden="true">✕</span><span data-i18n="lic.redistribute">재배포·재판매</span><span class="sr-only" data-i18n="lic.ng">불가</span>
+                    </li>
+                    <!-- 크레딧 표기는 '필요'일 때 주의(!) 표시 -->
+                    <li class="license__item" th:classappend="${product.licenseCredit ? 'is-note' : 'is-yes'}">
+                        <span class="license__mark" aria-hidden="true" th:text="${product.licenseCredit ? '!' : '✓'}">✓</span>
+                        <span th:attr="data-i18n=${product.licenseCredit ? 'lic.creditNeed' : 'lic.creditNone'}" th:text="${product.licenseCredit ? '크레딧 표기 필요' : '크레딧 표기 불필요'}">크레딧 표기 불필요</span>
+                    </li>
+                </ul>
+            </section>
+
+            <!-- 구매 영역: 상태별로 하나만 보임 -->
+            <div th:if="${ownProduct}" class="detail__own">
+                <p class="meta" data-i18n="detail.ownNotice">내가 올린 작품이에요.</p>
+                <a th:href="@{/creator/products/{id}/edit(id=${product.productId})}" class="btn btn-lg btn-block" data-i18n="detail.editBtn">작품 수정하기</a>
+            </div>
+            <div th:if="${!ownProduct and purchased}" class="detail__own">
+                <p class="meta"><span class="badge badge--ok" data-i18n="detail.purchasedBadge">구매 완료</span></p>
+                <a th:href="@{/orders}" class="btn btn-lg btn-block" data-i18n="detail.goOrders">구매 내역에서 받기</a>
+            </div>
+            <div th:if="${!ownProduct and !purchased}" class="detail__actions">
+                <form th:action="@{/cart/add}" method="post">
+                    <input type="hidden" name="productId" th:value="${product.productId}">
+                    <button type="submit" class="btn btn-lg" data-i18n="detail.addCart">장바구니 담기</button>
+                </form>
+                <!-- 바로 구매: 이 작품 하나만 결제 화면으로 (direct=true → 결제 화면의 '돌아가기'가 이 작품으로 옴) -->
+                <a th:href="@{/orders/checkout(productIds=${product.productId},direct=true)}" class="btn btn-primary btn-lg" data-i18n="detail.buyNow">바로 구매하기</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 하단 상세 설명 -->
+    <section class="detail__desc">
+        <h2 class="section-title" data-i18n="detail.descTitle">작품 소개</h2>
+        <div class="detail__desc-body" th:text="${product.description}">상세 설명</div>
+    </section>
+
+    <!-- 구매자 리뷰 -->
+    <section id="reviews" class="reviews">
+        <h2 class="section-title card__title-row">
+            <span data-i18n="rv.title">구매자 리뷰</span>
+            <span class="count-badge" th:text="${reviewSummary != null and reviewSummary.reviewCount != null ? reviewSummary.reviewCount : 0}">0</span>
+        </h2>
+
+        <div th:if="${reviewMsgKey}" class="alert alert--success" role="status"><span th:data-i18n="${reviewMsgKey}">저장했어요.</span></div>
+        <div th:if="${reviewErrKey}" class="alert alert--danger" role="alert"><span th:data-i18n="${reviewErrKey}">오류</span></div>
+
+        <!-- 작성/수정 폼: 이 작품을 산 사람에게만 보임 -->
+        <div th:if="${canReview and myReview != null and myReview.hidden}" class="alert alert--warn" role="status">
+            <span data-i18n="rv.hiddenNotice">내 리뷰가 운영 정책에 따라 숨김 처리되어 다른 사람에게는 보이지 않아요.</span>
+        </div>
+        <form th:if="${canReview}" th:action="@{/reviews}" method="post" class="card review-form">
+            <h3 class="card__title" th:attr="data-i18n=${myReview != null ? 'rv.formEdit' : 'rv.formNew'}" th:text="${myReview != null ? '내 리뷰 수정' : '리뷰 쓰기'}">리뷰 쓰기</h3>
+            <input type="hidden" name="productId" th:value="${product.productId}">
+            <fieldset class="rate">
+                <legend class="sr-only" data-i18n="rv.rating">별점</legend>
+                <!-- 별은 5 → 1 순서로 놓고 CSS 로 뒤집어 보여줌 (마우스를 올리면 그 별까지 칠해지는 방식) -->
+                <th:block th:each="n : ${#numbers.sequence(5, 1, -1)}">
+                    <input type="radio" name="rating" th:id="'rate' + ${n}" th:value="${n}" th:checked="${myReview != null and myReview.rating == n}" required>
+                    <label th:for="'rate' + ${n}" th:title="${n}"><span class="sr-only" th:text="${n}">5</span></label>
+                </th:block>
+            </fieldset>
+            <div class="field">
+                <label for="rvContent" class="label" data-i18n="rv.contentLabel">후기 (선택)</label>
+                <textarea id="rvContent" name="content" class="textarea" rows="3" maxlength="500"
+                          placeholder="작품은 어땠나요?" data-i18n-placeholder="rv.contentPlaceholder"
+                          th:text="${myReview != null ? myReview.content : ''}"></textarea>
+            </div>
+            <div class="actions">
+                <button type="submit" class="btn btn-primary" th:attr="data-i18n=${myReview != null ? 'rv.update' : 'rv.submit'}" th:text="${myReview != null ? '수정하기' : '등록하기'}">등록하기</button>
+            </div>
+        </form>
+        <p th:if="${!canReview and !ownProduct}" class="meta review-note" data-i18n="rv.onlyBuyers">작품을 구매한 분만 리뷰를 남길 수 있어요.</p>
+
+        <!-- 리뷰 목록 -->
+        <ul th:if="${!#lists.isEmpty(reviews)}" class="review-list">
+            <li th:each="r : ${reviews}" class="review">
+                <div class="review__head">
+                    <th:block th:replace="~{fragments/avatar :: avatar(${r.nickname}, ${r.profileImage}, 'avatar--xs')}"></th:block>
+                    <strong class="review__name" th:text="${r.nickname}">닉네임</strong>
+                    <span class="stars" aria-hidden="true" th:style="'--pct:' + ${r.rating * 20} + '%'"></span>
+                    <span class="sr-only" th:text="${r.rating}">5</span>
+                    <time class="review__date" th:text="${#temporals.format(r.createdAt, 'yyyy.MM.dd')}">2026.01.01</time>
+                    <!-- 내 리뷰에만 삭제 버튼 -->
+                    <form th:if="${meId != null and meId == r.memberId}" th:action="@{/reviews/{id}/delete(id=${r.reviewId})}" method="post" class="review__del">
+                        <input type="hidden" name="productId" th:value="${product.productId}">
+                        <button type="submit" class="btn btn-sm" data-i18n="rv.delete">삭제</button>
+                    </form>
+                </div>
+                <p th:if="${r.content != null}" class="review__body" th:text="${r.content}">후기 내용</p>
+            </li>
+        </ul>
+        <p th:if="${#lists.isEmpty(reviews)}" class="empty-text" data-i18n="rv.empty">아직 리뷰가 없어요.</p>
+    </section>
+
+    <!-- 작품 신고: 로그인한 회원이 남의 작품을 신고. 접수되면 관리자 화면 '신고'에 쌓임 -->
+    <section id="report" class="report-box" sec:authorize="isAuthenticated()" th:if="${!ownProduct}">
+        <div th:if="${reportMsgKey}" class="alert alert--success" role="status"><span th:data-i18n="${reportMsgKey}">접수했어요.</span></div>
+        <div th:if="${reportErrKey}" class="alert alert--danger" role="alert"><span th:data-i18n="${reportErrKey}">오류</span></div>
+        <details class="inline-action">
+            <summary class="link-muted" data-i18n="report.open">이 작품 신고하기</summary>
+            <form th:action="@{/reports}" method="post" class="card report-form">
+                <input type="hidden" name="productId" th:value="${product.productId}">
+                <div class="field">
+                    <label for="rpReason" class="label" data-i18n="report.reasonLabel">신고 사유</label>
+                    <select id="rpReason" name="reason" class="select" required>
+                        <option value="COPYRIGHT" data-i18n="report.reason.COPYRIGHT">저작권 침해 (도용·무단 사용)</option>
+                        <option value="INAPPROPRIATE" data-i18n="report.reason.INAPPROPRIATE">부적절한 내용</option>
+                        <option value="SPAM" data-i18n="report.reason.SPAM">스팸·홍보</option>
+                        <option value="OTHER" data-i18n="report.reason.OTHER">기타 (내용을 적어 주세요)</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="rpDetail" class="label" data-i18n="report.detailLabel">자세한 내용 (선택)</label>
+                    <textarea id="rpDetail" name="detail" class="textarea" rows="3" maxlength="500"
+                              placeholder="어떤 점이 문제인지 알려주세요" data-i18n-placeholder="report.detailPh"></textarea>
+                </div>
+                <div class="actions">
+                    <button type="submit" class="btn btn-sm btn-danger" data-i18n="report.submit">신고하기</button>
+                </div>
+            </form>
+        </details>
+    </section>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

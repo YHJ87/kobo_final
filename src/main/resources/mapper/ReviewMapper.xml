@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- 구매자 리뷰 -->
+<mapper namespace="com.kobo.kobo.mapper.ReviewMapper">
+
+    <!-- UNIQUE(product_id, member_id) 덕분에 같은 사람의 두 번째 작성은 '수정'이 됨 -->
+    <insert id="upsertReview" parameterType="com.kobo.kobo.dto.ReviewDTO">
+        INSERT INTO review (product_id, member_id, rating, content)
+        VALUES (#{productId}, #{memberId}, #{rating}, #{content})
+        ON DUPLICATE KEY UPDATE rating = VALUES(rating), content = VALUES(content)
+    </insert>
+
+    <select id="findByProduct" resultType="com.kobo.kobo.dto.ReviewDTO">
+        SELECT r.review_id, r.product_id, r.member_id, r.rating, r.content, r.created_at,
+               m.nickname, m.profile_image
+        FROM review r
+                 JOIN member m ON m.member_id = r.member_id
+        WHERE r.product_id = #{productId} AND r.hidden = 0
+        ORDER BY r.created_at DESC, r.review_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="findByProductAndMember" resultType="com.kobo.kobo.dto.ReviewDTO">
+        SELECT review_id, product_id, member_id, rating, content, created_at, hidden
+        FROM review
+        WHERE product_id = #{productId} AND member_id = #{memberId}
+    </select>
+
+    <select id="summarize" resultType="com.kobo.kobo.dto.ReviewSummaryDTO">
+        SELECT AVG(rating) AS avg_rating, COUNT(*) AS review_count
+        FROM review
+        WHERE product_id = #{productId} AND hidden = 0
+    </select>
+
+    <!-- member_id 조건: 내 리뷰만 지울 수 있음 -->
+    <delete id="deleteReview">
+        DELETE FROM review WHERE review_id = #{reviewId} AND member_id = #{memberId}
+    </delete>
+
+</mapper>

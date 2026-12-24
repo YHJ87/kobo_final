@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.kobo.kobo.mapper.MemberMapper">
+
+    <!-- 회원 조회 컬럼 목록을 한 곳(sql)으로 모음. 프로필 컬럼 3개(bio, profile_image, cover_color)가 추가됨 -->
+    <sql id="memberColumns">
+        member_id, email, password, nickname, role, point_balance, creator_balance, created_at,
+        bio, profile_image, cover_color, status, suspended_reason
+    </sql>
+
+    <insert id="insertMember" parameterType="MemberDTO" useGeneratedKeys="true" keyProperty="memberId">
+        INSERT INTO member (email, password, nickname, role, point_balance, creator_balance)
+        VALUES (#{email}, #{password}, #{nickname}, 'ROLE_USER', 0, 0)
+    </insert>
+
+    <select id="findByEmail" parameterType="string" resultType="MemberDTO">
+        SELECT <include refid="memberColumns"/>
+        FROM member
+        WHERE email = #{email}
+    </select>
+
+    <!-- 회원번호로 조회 -->
+    <select id="findById" parameterType="long" resultType="MemberDTO">
+        SELECT <include refid="memberColumns"/>
+        FROM member
+        WHERE member_id = #{memberId}
+    </select>
+
+    <select id="countByNickname" parameterType="string" resultType="int">
+        SELECT COUNT(*)
+        FROM member
+        WHERE nickname = #{nickname}
+    </select>
+
+    <!-- 내 닉네임은 빼고 중복 확인 (&lt;&gt; 는 XML 안에서 '같지 않다') -->
+    <select id="countByNicknameExceptMember" resultType="int">
+        SELECT COUNT(*)
+        FROM member
+        WHERE nickname = #{nickname}
+          AND member_id &lt;&gt; #{memberId}
+    </select>
+
+    <!-- 프로필 저장. 소개글·사진이 비어 있으면 NULL 로 저장됨 -->
+    <update id="updateProfile" parameterType="MemberDTO">
+        UPDATE member
+        SET nickname      = #{nickname},
+            bio           = #{bio},
+            profile_image = #{profileImage},
+            cover_color   = #{coverColor}
+        WHERE member_id = #{memberId}
+    </update>
+
+    <!-- 비밀번호 변경 -->
+    <update id="updatePassword">
+        UPDATE member SET password = #{password} WHERE member_id = #{memberId}
+    </update>
+
+    <!-- 회원 탈퇴: 행을 지우지 않고 개인정보만 지워요(주문·정산 기록은 남겨야 하니까)
+         이메일·닉네임은 고유값이라 회원번호를 붙인 자리표시 값으로 바꿈. 이미 탈퇴한 회원은 0행 -->
+    <update id="withdrawMember">
+        UPDATE member
+        SET status = 'WITHDRAWN', withdrawn_at = NOW(),
+            email = CONCAT('withdrawn_', member_id, '@deleted.invalid'),
+            nickname = CONCAT('withdrawn_', member_id),
+            password = '', bio = NULL, profile_image = NULL, point_balance = 0
+        WHERE member_id = #{memberId} AND status = 'ACTIVE' AND role &lt;&gt; 'ROLE_ADMIN'
+    </update>
+
+    <!-- 탈퇴한 크리에이터의 작품은 모두 삭제(숨김) 처리. 이미 산 사람의 다운로드는 유지됨 -->
+    <update id="softDeleteProductsOfSeller">
+        UPDATE product SET status = 'DELETED' WHERE seller_id = #{memberId} AND status &lt;&gt; 'DELETED'
+    </update>
+
+    <delete id="deleteCartItemsOfMember">
+        DELETE FROM cart_item WHERE member_id = #{memberId}
+    </delete>
+
+</mapper>

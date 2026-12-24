@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('크리에이터 신청 - Kobo', 'title.creatorApply')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<main class="page container container--sm">
+    <h1 class="page-title" data-i18n="capply.title">크리에이터 신청</h1>
+    <!-- 신청하면 바로 크리에이터가 되는 게 아니라 PENDING 으로 접수되고, 관리자가 승인해야 권한이 바뀜 -->
+    <p class="lead" data-i18n="capply.desc">
+        수익을 받을 정산 계좌를 알려 주세요. 관리자 승인이 완료되면 작품을 등록하고 판매할 수 있어요.
+    </p>
+
+    <div th:if="${errorMsg}" class="alert alert--danger" role="alert">
+        <span th:text="${errorMsg}"></span>
+    </div>
+
+    <form th:action="@{/mypage/creator/apply}" th:object="${creatorApplicationDTO}" method="post" class="form">
+
+        <div class="field">
+            <label for="bankName" class="label is-required" data-i18n="capply.bankLabel">정산 은행</label>
+            <select id="bankName" th:field="*{bankName}" class="select">
+                <option value="" data-i18n="capply.bankDefault">은행을 선택해 주세요</option>
+                <option value="KB국민은행">KB국민은행</option>
+                <option value="신한은행">신한은행</option>
+                <option value="우리은행">우리은행</option>
+                <option value="하나은행">하나은행</option>
+                <option value="NH농협은행">NH농협은행</option>
+                <option value="카카오뱅크">카카오뱅크</option>
+                <option value="토스뱅크">토스뱅크</option>
+            </select>
+            <p th:if="${#fields.hasErrors('bankName')}" th:errors="*{bankName}" class="field__error"></p>
+        </div>
+
+        <div class="field">
+            <label for="accountNumber" class="label is-required" data-i18n="capply.accountLabel">계좌번호</label>
+            <input type="text" id="accountNumber" th:field="*{accountNumber}" class="input" inputmode="numeric" autocomplete="off"
+                   placeholder="하이픈(-) 없이 숫자만 입력" data-i18n-placeholder="capply.accountPlaceholder">
+            <p th:if="${#fields.hasErrors('accountNumber')}" th:errors="*{accountNumber}" class="field__error"></p>
+        </div>
+
+        <div class="field">
+            <label for="portfolioUrl" class="label" data-i18n="capply.portfolioLabel">포트폴리오 / SNS 주소 (선택)</label>
+            <input type="url" id="portfolioUrl" th:field="*{portfolioUrl}" class="input" placeholder="https://...">
+        </div>
+
+        <div class="actions">
+            <a th:href="@{/mypage}" class="btn btn--grow-1" data-i18n="capply.cancel">취소</a>
+            <button type="submit" class="btn btn-primary btn--grow-2" data-i18n="capply.submit">신청하기</button>
+        </div>
+    </form>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

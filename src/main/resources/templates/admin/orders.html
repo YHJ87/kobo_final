@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('거래 내역 - Kobo', 'title.adminOrders')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!-- 전체 거래(주문) 목록 (조회 전용). 주문번호·구매자 검색 + 상태 필터
+     결제 수단은 포인트 전액 / Toss / Stripe 로 구분해서 보여줌 -->
+<main class="page container">
+    <div class="page-head">
+        <h1 class="page-title" data-i18n="ad.ordersTitle">거래 내역</h1>
+    </div>
+    <nav th:replace="~{fragments/admin_nav :: nav('orders')}"></nav>
+
+    <div th:if="${msgKey}" class="alert alert--success" role="status"><span th:data-i18n="${msgKey}">처리했어요.</span></div>
+    <div th:if="${errorKey}" class="alert alert--danger" role="alert"><span th:data-i18n="${errorKey}">처리하지 못했어요.</span></div>
+
+    <form th:action="@{/admin/orders}" method="get" class="filter-bar" role="search">
+        <input type="search" name="q" class="input" th:value="${result.q}" maxlength="50"
+               placeholder="주문번호, 구매자 이메일·닉네임" data-i18n-placeholder="ad.searchOrder">
+        <select name="status" class="select" data-autosubmit data-i18n-aria-label="ad.statusFilter" aria-label="상태">
+            <option value="ALL" th:selected="${result.filter == 'ALL'}" data-i18n="ad.allStatus">모든 상태</option>
+            <option value="PAID" th:selected="${result.filter == 'PAID'}" data-i18n="ad.ostatus.PAID">결제 완료</option>
+            <option value="CANCELED" th:selected="${result.filter == 'CANCELED'}" data-i18n="ad.ostatus.CANCELED">취소됨</option>
+        </select>
+        <button type="submit" class="btn btn-sm" data-i18n="prod.searchBtn">검색</button>
+    </form>
+
+    <p class="result-info"><span class="result-info__count"><strong th:text="${#numbers.formatInteger(result.totalCount, 0, 'COMMA')}">0</strong><span data-i18n="prod.countUnit">개</span></span></p>
+
+    <!-- 표 대신 '거래 카드' 목록: 한 건이 한눈에 보이도록 위(번호·일시·상태) / 가운데(작품·구매자·금액) / 오른쪽(처리) -->
+    <div class="order-list">
+        <article th:each="o : ${result.items}" class="order-card" th:classappend="${o.orderStatus == 'CANCELED'} ? 'is-canceled'">
+
+            <header class="order-card__head">
+                <div class="order-card__no">
+                    <span class="mono order-card__uid" th:text="${o.merchantUid}">KOBO_1234_abcd</span>
+                    <span class="meta" th:text="${#temporals.format(o.orderedAt, 'yyyy-MM-dd HH:mm')}">2026-01-01 12:00</span>
+                </div>
+                <div class="order-card__badges">
+                    <span class="badge" th:attr="data-i18n='ad.pm.' + ${o.payMethod}" th:text="${o.payMethod}">TOSS</span>
+                    <span th:if="${o.orderStatus == 'PAID'}" class="badge badge--ok" data-i18n="ad.ostatus.PAID">결제 완료</span>
+                    <span th:if="${o.orderStatus == 'CANCELED'}" class="badge badge--danger" data-i18n="ad.ostatus.CANCELED">취소됨</span>
+                </div>
+            </header>
+
+            <div class="order-card__body">
+                <div class="order-card__main">
+                    <!-- 첫 작품 + '외 N건'. 제목이 길면 한 줄로 줄여서(...) 카드가 깨지지 않게, 전체는 '상세'에서 -->
+                    <p class="order-card__items">
+                        <span class="order-card__title">
+                            <span class="t-ko" th:text="${o.firstTitle}" th:title="${o.firstTitle}">작품명</span>
+                            <span class="t-ja" th:text="${#strings.isEmpty(o.firstTitleJa) ? o.firstTitle : o.firstTitleJa}">作品名</span>
+                        </span>
+                        <span th:if="${o.itemCount > 1}" class="order-card__count">
+                            <span class="t-ko">외 <span th:text="${o.itemCount - 1}">3</span>건</span>
+                            <span class="t-ja">他<span th:text="${o.itemCount - 1}">3</span>点</span>
+                        </span>
+                    </p>
+                    <p class="order-card__buyer">
+                        <span class="order-card__label" data-i18n="ad.colBuyer">구매자</span>
+                        <strong th:text="${o.buyerNickname}">닉네임</strong>
+                        <span class="meta" th:text="${o.buyerEmail}">email</span>
+                    </p>
+                    <!-- 취소된 주문: 누가·왜 -->
+                    <p th:if="${o.orderStatus == 'CANCELED' and o.canceledBy != null}" class="order-card__cancel">
+                        <span class="badge" th:attr="data-i18n='ad.cby.' + ${o.canceledBy}" th:text="${o.canceledBy}">ADMIN</span>
+                        <span th:if="${o.cancelReason != null}" th:text="${o.cancelReason}">사유</span>
+                    </p>
+                </div>
+
+                <dl class="order-card__money">
+                    <div>
+                        <dt data-i18n="ad.colTotal">작품 금액</dt>
+                        <dd><span th:text="${#numbers.formatInteger(o.totalAmount, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.won">원</span></dd>
+                    </div>
+                    <div>
+                        <dt data-i18n="ad.colUsedPoint">사용 포인트</dt>
+                        <dd><span th:text="${#numbers.formatInteger(o.usedPoint != null ? o.usedPoint : 0, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.point">P</span></dd>
+                    </div>
+                    <div class="is-pay">
+                        <dt data-i18n="ad.colPay">실결제</dt>
+                        <dd><span th:text="${#numbers.formatInteger(o.payAmount != null ? o.payAmount : 0, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.won">원</span></dd>
+                    </div>
+                </dl>
+
+                <div class="order-card__actions">
+                    <!-- 환불: 사유를 적어야 눌러짐. 구매확정된 주문이면 크리에이터 정산도 함께 회수됨 -->
+                    <details th:if="${o.orderStatus == 'PAID'}" class="inline-action">
+                        <summary class="btn btn-sm btn-danger" data-i18n="ad.refund">환불</summary>
+                        <form th:action="@{/admin/orders/{id}/refund(id=${o.orderId})}" method="post" class="inline-action__form" data-confirm="ad.confirmRefund">
+                            <input type="hidden" name="back" th:value="${'?q=' + (result.q != null ? #uris.escapeQueryParam(result.q) : '') + '&status=' + result.filter + '&page=' + result.page}">
+                            <input type="text" name="reason" class="input" maxlength="200" required
+                                   placeholder="환불 사유" data-i18n-placeholder="ad.reasonPh" data-i18n-aria-label="ad.reasonPh" aria-label="환불 사유">
+                            <button type="submit" class="btn btn-sm btn-danger" data-i18n="ad.refundGo">환불 처리</button>
+                        </form>
+                    </details>
+                </div>
+            </div>
+
+            <!-- 상세: 눌러서 펼치면 이 주문에 담긴 작품 전체 목록 -->
+            <details class="order-card__detail">
+                <summary><span data-i18n="ad.orderDetail">상세 보기</span> <span class="meta">(<span th:text="${o.itemCount}">2</span>)</span></summary>
+                <ul class="order-items">
+                    <li th:each="it : ${o.items}" class="order-items__row">
+                        <span class="order-items__title">
+                            <a th:href="@{/products/{id}(id=${it.productId})}" class="table-title">
+                                <span class="t-ko" th:text="${it.title}">작품명</span>
+                                <span class="t-ja" th:text="${#strings.isEmpty(it.titleJa) ? it.title : it.titleJa}">作品名</span>
+                            </a>
+                            <span class="meta" th:text="${it.sellerNickname}">크리에이터</span>
+                        </span>
+                        <span class="order-items__price"><span th:text="${#numbers.formatInteger(it.orderPrice, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.won">원</span></span>
+                        <span class="badge" th:classappend="${it.itemStatus == 'CONFIRMED' ? 'badge--ok' : (it.itemStatus == 'CANCELED' ? 'badge--danger' : '')}"
+                              th:attr="data-i18n='ad.istatus.' + ${it.itemStatus}" th:text="${it.itemStatus}">PAID</span>
+                    </li>
+                </ul>
+            </details>
+        </article>
+
+        <p th:if="${#lists.isEmpty(result.items)}" class="order-list__empty" data-i18n="ad.empty">조건에 맞는 항목이 없어요.</p>
+    </div>
+
+    <nav th:replace="~{fragments/admin_pager :: pager(${result}, '/admin/orders')}"></nav>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

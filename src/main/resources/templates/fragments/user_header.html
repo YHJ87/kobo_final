@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<!--
+    공통 헤더
+      - 로고, 카테고리 메뉴, 장바구니, 언어 전환(KO / JA)
+      - 좁은 화면에서는 햄버거 버튼으로 메뉴를 열고 닫음
+      - 로그인하면 '닉네임님 ▼' 메뉴에 마이페이지·구매 내역·로그아웃을 모아 둠 (장바구니는 자주 써서 바깥에)
+      - 크리에이터에게는 '수익·정산', 관리자에게는 '관리자' 메뉴가 더 보임
+      - 지금 페이지는 aria-current 로 표시하고, 아이콘 버튼에는 스크린리더용 라벨을 달았음
+-->
+<header th:fragment="header" class="site-header">
+    <!-- 상단 알림 띠: 관리자가 '띠로 보여주기'를 켠 공지 중, 지금 기간 안이고 내 대상에 맞는 것(최대 2건)
+         × 를 누르면 그 공지는 이 브라우저에서 다시 안 보여요(kobo-ui.js) -->
+    <div th:if="${noticeBars != null and !#lists.isEmpty(noticeBars)}" class="notice-bars">
+        <div th:each="b : ${noticeBars}" class="notice-bar" th:classappend="${b.bannerLevel == 'WARN'} ? 'notice-bar--warn'" th:attr="data-notice-id=${b.noticeId}">
+            <a th:href="@{/notices/{id}(id=${b.noticeId})}" class="notice-bar__link">
+                <span class="notice-bar__tag" data-i18n="ntc.bar">공지</span>
+                <span class="notice-bar__text"><span class="t-ko" th:text="${b.titleKo}">제목</span><span class="t-ja" th:text="${#strings.isEmpty(b.titleJa) ? b.titleKo : b.titleJa}">タイトル</span></span>
+            </a>
+            <button type="button" class="notice-bar__close" data-notice-close data-i18n-aria-label="ntc.barClose" aria-label="닫기">×</button>
+        </div>
+    </div>
+
+    <!-- 로고 마크 정의 (한 번만 정의하고 <use> 로 재사용: 헤더 로고, 푸터, 홈, 로그인 카드) -->
+    <svg class="sprite" aria-hidden="true" focusable="false">
+        <symbol id="kobo-mark" viewBox="0 0 48 48">
+            <rect x="4" y="6" width="40" height="36" rx="14" fill="#ff8db0" stroke="#2b2745" stroke-width="3"/>
+            <circle cx="17" cy="23" r="2.6" fill="#2b2745"/>
+            <circle cx="31" cy="23" r="2.6" fill="#2b2745"/>
+            <path d="M19 30c1.4 2 3.2 3 5 3s3.6-1 5-3" fill="none" stroke="#2b2745" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="11.5" cy="29" r="2.4" fill="#ffe3ec"/>
+            <circle cx="36.5" cy="29" r="2.4" fill="#ffe3ec"/>
+        </symbol>
+    </svg>
+
+    <div class="container site-header__inner">
+        <a th:href="@{/}" class="logo" aria-label="Kobo">
+            <svg class="logo__mark" aria-hidden="true"><use href="#kobo-mark"/></svg>
+            <span class="logo__word">Kobo</span>
+        </a>
+
+        <button type="button" id="menuBtn" class="menu-btn" aria-expanded="false" aria-controls="siteMenu"
+                data-i18n-aria-label="nav.menu" aria-label="메뉴 열기">
+            <span class="menu-btn__bars"></span>
+        </button>
+
+        <div id="siteMenu" class="site-menu">
+            <nav class="site-nav" data-i18n-aria-label="nav.main" aria-label="주요 메뉴">
+                <a th:href="@{/products}" class="nav-link" data-i18n="nav.all">전체 작품</a>
+                <!-- 카테고리 메뉴: 캐릭터/배경/의상/기타 (문구는 cat.* 를 같이 씀) -->
+                <a th:href="@{/products(category='CHARACTER')}" class="nav-link" data-i18n="cat.CHARACTER">캐릭터</a>
+                <a th:href="@{/products(category='BACKGROUND')}" class="nav-link" data-i18n="cat.BACKGROUND">배경</a>
+                <a th:href="@{/products(category='COSTUME')}" class="nav-link" data-i18n="cat.COSTUME">의상</a>
+                <a th:href="@{/products(category='OTHER')}" class="nav-link" data-i18n="cat.OTHER">기타</a>
+            </nav>
+
+            <div class="site-tools">
+                <!-- 비로그인 상태 -->
+                <div sec:authorize="!isAuthenticated()" class="tool-group">
+                    <a th:href="@{/notices}" class="nav-link nav-link--notice" data-i18n="nav.notice">공지사항</a>
+                    <a th:href="@{/auth/login}" class="nav-link" data-i18n="nav.login">로그인</a>
+                    <a th:href="@{/auth/signup}" class="btn btn-primary btn-sm" data-i18n="nav.signup">회원가입</a>
+                </div>
+
+                <!-- 로그인 상태 -->
+                <div sec:authorize="isAuthenticated()" class="tool-group">
+                    <!-- 공지사항 버튼 (장바구니 왼쪽). 새 공지가 있으면 개수 표시. 개수는 NoticeInterceptor 가 넣어줌 -->
+                    <a th:href="@{/notices}" class="nav-link nav-link--notice">
+                        <span data-i18n="nav.notice">공지사항</span>
+                        <span th:if="${noticeUnreadCount != null and noticeUnreadCount > 0}" class="notice-new"
+                              th:text="${noticeUnreadCount > 9 ? '9+' : noticeUnreadCount}" data-i18n-aria-label="ntc.newAria" aria-label="새 공지">1</span>
+                    </a>
+                    <a th:href="@{/cart}" class="nav-link" data-i18n="nav.cart">장바구니</a>
+
+                    <!-- 알림 (종 아이콘 + 안 읽은 알림 수). 수는 NotificationInterceptor 가 요청마다 넣어줌 -->
+                    <a th:href="@{/notifications}" class="bell" data-i18n-aria-label="nav.notifications" aria-label="알림">
+                        <svg class="bell__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path d="M12 3a6 6 0 0 0-6 6v3.2L4.4 15.5a1 1 0 0 0 .9 1.5h13.4a1 1 0 0 0 .9-1.5L18 12.2V9a6 6 0 0 0-6-6zM10 19a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        <span th:if="${unreadNotificationCount != null and unreadNotificationCount > 0}" class="bell__badge"
+                              th:text="${unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}">3</span>
+                    </a>
+
+                    <!-- '닉네임님 ▼' 을 누르면 마이페이지 / 구매 내역 / 로그아웃이 펼쳐짐
+                         - 열기/닫기는 kobo-ui.js (바깥 클릭·Esc·다른 메뉴를 열면 닫힘)
+                         - '닉네임'+'님'을 한 덩어리로 묶어 언어가 바뀌어도 간격이 일정함 -->
+                    <div class="user-menu" id="userMenu">
+                        <button type="button" class="user-menu__btn" id="userMenuBtn"
+                                aria-haspopup="true" aria-expanded="false" aria-controls="userMenuPanel">
+                            <th:block th:replace="~{fragments/avatar :: avatar(${#authentication.principal.nickname}, ${#authentication.principal.member.profileImage}, 'avatar--xs')}"></th:block>
+                            <span class="user-menu__name"><span class="user-menu__nick" th:text="${#authentication.principal.nickname}">닉네임</span><span data-i18n="nav.honorific">님</span></span>
+                            <span class="user-menu__caret" aria-hidden="true"></span>
+                        </button>
+                        <div class="user-menu__panel" id="userMenuPanel" data-i18n-aria-label="nav.account" aria-label="계정 메뉴" hidden>
+                            <a th:href="@{/mypage}" class="user-menu__item" data-i18n="nav.mypage">마이페이지</a>
+                            <a th:href="@{/orders}" class="user-menu__item" data-i18n="nav.orders">구매 내역</a>
+                            <a th:href="@{/inquiries}" class="user-menu__item" data-i18n="nav.inquiry">1:1 문의</a>
+                            <!-- 포인트 충전 -->
+                            <a th:href="@{/points/charge}" class="user-menu__item" data-i18n="nav.charge">포인트 충전</a>
+                            <!-- 크리에이터에게만 보이는 메뉴 (작품 관리 / 새 작품 / 수익·정산)
+                                 마이페이지 안의 버튼과 같은 주소·같은 문구 키를 씀 -->
+                            <!-- 내 공개 프로필 (크리에이터) -->
+                            <a sec:authorize="hasRole('CREATOR')" th:href="@{/creators/{id}(id=${#authentication.principal.memberId})}" class="user-menu__item" data-i18n="nav.publicProfile">내 공개 프로필</a>
+                            <a sec:authorize="hasRole('CREATOR')" th:href="@{/creator/products}" class="user-menu__item" data-i18n="mypage.manageProductsBtn">내 작품 관리</a>
+                            <a sec:authorize="hasRole('CREATOR')" th:href="@{/creator/products/new}" class="user-menu__item" data-i18n="mypage.newProductBtn">새 작품 등록</a>
+                            <a sec:authorize="hasRole('CREATOR')" th:href="@{/creator/settlements}" class="user-menu__item" data-i18n="mypage.settlementBtn">수익·정산 내역</a>
+                            <a sec:authorize="hasRole('CREATOR')" th:href="@{/creator/stats}" class="user-menu__item" data-i18n="stats.link">판매 통계</a>
+                            <a sec:authorize="hasRole('ADMIN')" th:href="@{/admin}" class="user-menu__item" data-i18n="nav.admin">관리자</a>
+                            <a th:href="@{/auth/logout}" class="user-menu__item user-menu__item--out" data-i18n="nav.logout">로그아웃</a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 한/일 언어 전환 -->
+                <div class="lang-switch" role="group" data-i18n-aria-label="nav.lang" aria-label="언어 선택">
+                    <button type="button" class="lang-switch__btn" data-lang="ko" lang="ko" aria-pressed="true">한국어</button>
+                    <button type="button" class="lang-switch__btn" data-lang="ja" lang="ja" aria-pressed="false">日本語</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</header>
+</html>

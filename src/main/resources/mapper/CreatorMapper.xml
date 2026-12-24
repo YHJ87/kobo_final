@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.kobo.kobo.mapper.CreatorMapper">
+
+    <insert id="insertApplication" parameterType="com.kobo.kobo.dto.CreatorApplicationDTO">
+        INSERT INTO creator_application (
+            member_id, bank_name, account_number, portfolio_url, status
+        ) VALUES (
+                     #{memberId}, #{bankName}, #{accountNumber}, #{portfolioUrl}, #{status}
+                 )
+    </insert>
+
+    <select id="findLatestByMemberId" parameterType="long" resultType="com.kobo.kobo.dto.CreatorApplicationDTO">
+        SELECT
+            app_id, member_id, bank_name, account_number,
+            portfolio_url, status, applied_at
+        FROM creator_application
+        WHERE member_id = #{memberId}
+        ORDER BY applied_at DESC
+        LIMIT 1
+    </select>
+
+    <update id="updateMemberRole">
+        UPDATE member
+        SET role = #{role}
+        WHERE member_id = #{memberId}
+    </update>
+
+    <select id="findAllApplications" resultType="com.kobo.kobo.dto.CreatorApplicationDTO">
+        select
+            ca.app_id, ca.member_id, m.nickname, m.email, ca.bank_name, ca.account_number,
+            ca.portfolio_url, ca.status, ca.applied_at
+        from creator_application ca
+                 join member m on ca.member_id = m.member_id
+        order by
+            case ca.status WHEN 'PENDING' then 1 else 2 end,
+            ca.applied_at desc
+    </select>
+
+    <update id="updateApplicationStatus">
+        update creator_application
+        set status = #{status}
+        where app_id = #{appId}
+    </update>
+
+</mapper>

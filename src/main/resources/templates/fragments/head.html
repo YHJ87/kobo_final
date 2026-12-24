@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<!--
+    모든 페이지가 같이 쓰는 <head>. meta·폰트·CSS·공통 JS 를 여기 한 곳에서 관리
+
+    사용법:  <head th:replace="~{fragments/head :: head('로그인 - Kobo', 'title.login')}"></head>
+             첫 번째 값 = 한국어 기본 제목, 두 번째 값 = 일본어 전환용 사전 키 (없으면 null)
+-->
+<head th:fragment="head(title, titleKey)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${title}" th:data-i18n="${titleKey}">Kobo</title>
+
+    <!-- 폰트: Pretendard JP(한글+가나+한자를 한 폰트로) + 로고용 Fredoka -->
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" crossorigin
+          href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-jp-dynamic-subset.min.css">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&amp;display=swap">
+
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+
+    <!-- 번역 엔진은 첫 화면 깜빡임을 막기 위해 head에서 바로 실행하고, UI 동작은 defer로 -->
+    <script th:src="@{/js/kobo-i18n.js}"></script>
+    <script th:src="@{/js/kobo-ui.js}" defer></script>
+</head>
+</html>

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('판매 통계 - Kobo', 'title.creatorStats')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!-- 크리에이터 판매 통계: 요약 숫자 + 최근 30일 그래프 + 작품별 표
+     '판매'는 환불·취소된 건을 뺀 결제 완료 기준. 그래프는 이미지 없이 CSS 막대로 그려서 가볍고, 막대에 마우스를 올리면 날짜·금액이 보임 -->
+<main class="page container">
+    <div class="page-head">
+        <h1 class="page-title" data-i18n="stats.title">판매 통계</h1>
+        <a th:href="@{/creator/settlements}" class="btn btn-sm" data-i18n="mypage.settlementBtn">수익·정산 내역</a>
+    </div>
+
+    <div class="stat-grid stat-grid--spaced">
+        <div class="stat stat--mint">
+            <span class="stat__label" data-i18n="stats.monthGross">이번 달 판매 금액</span>
+            <p class="stat__value"><span th:text="${#numbers.formatInteger(summary.monthGross, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.won">원</span></p>
+            <p class="stat__hint"><span th:text="${summary.monthSales}">0</span> <span data-i18n="unit.sales">건</span></p>
+        </div>
+        <div class="stat stat--butter">
+            <span class="stat__label" data-i18n="stats.totalGross">누적 판매 금액</span>
+            <p class="stat__value"><span th:text="${#numbers.formatInteger(summary.totalGross, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.won">원</span></p>
+            <p class="stat__hint"><span th:text="${summary.totalSales}">0</span> <span data-i18n="unit.sales">건</span></p>
+        </div>
+        <div class="stat stat--lilac">
+            <span class="stat__label" data-i18n="stats.followers">팔로워</span>
+            <p class="stat__value" th:text="${#numbers.formatInteger(summary.followerCount, 0, 'COMMA')}">0</p>
+            <p class="stat__hint"><span data-i18n="stats.productCount">등록 작품</span> <span th:text="${summary.productCount}">0</span></p>
+        </div>
+    </div>
+
+    <h2 class="section-title" data-i18n="stats.graphTitle">최근 30일 판매</h2>
+    <div class="bar-chart" role="img" data-i18n-aria-label="stats.graphAria" aria-label="최근 30일 일별 판매 금액 막대그래프">
+        <div th:each="d : ${daily}" class="bar-chart__col"
+             th:title="${#temporals.format(d.day, 'MM/dd')} + ' · ' + ${d.salesCount} + ' · ' + ${#numbers.formatInteger(d.grossAmount, 0, 'COMMA')}">
+            <span class="bar-chart__bar" th:classappend="${d.heightPercent == 0 ? 'is-empty' : ''}" th:style="'height:' + ${d.heightPercent} + '%'"></span>
+            <span class="bar-chart__label" th:text="${d.day.dayOfMonth}">1</span>
+        </div>
+    </div>
+
+    <h2 class="section-title" data-i18n="stats.byProduct">작품별 판매</h2>
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+            <tr>
+                <th scope="col" data-i18n="cprod.colTitle">작품명</th>
+                <th scope="col" data-i18n="cprod.colStatus">상태</th>
+                <th scope="col" class="num" data-i18n="stats.colSales">판매 수</th>
+                <th scope="col" class="num" data-i18n="stats.colGross">판매 금액</th>
+                <th scope="col" class="num" data-i18n="stats.colRating">평균 별점</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="p : ${products}">
+                <td><a th:href="@{/products/{id}(id=${p.productId})}" class="table-title"><th:block th:replace="~{fragments/dual :: title(${p.title}, ${p.titleJa})}"></th:block></a></td>
+                <td>
+                    <span th:if="${p.status == 'ON_SALE'}" class="badge badge--ok" data-i18n="cprod.onSale">판매 중</span>
+                    <span th:if="${p.status == 'HIDDEN'}" class="badge" data-i18n="cprod.hidden">숨김</span>
+                    <span th:if="${p.status == 'BLOCKED'}" class="badge badge--danger" data-i18n="ad.pstatus.BLOCKED">관리자 중지</span>
+                </td>
+                <td class="num"><span th:text="${p.salesCount}">0</span><span class="unit" data-i18n="unit.sales">건</span></td>
+                <td class="num"><span th:text="${#numbers.formatInteger(p.grossAmount, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.won">원</span></td>
+                <td class="num">
+                    <span th:if="${p.avgRating != null}"><span th:text="${#numbers.formatDecimal(p.avgRating, 1, 1)}">4.5</span> <span class="meta">(<span th:text="${p.reviewCount}">2</span>)</span></span>
+                    <span th:if="${p.avgRating == null}" class="meta">-</span>
+                </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(products)}">
+                <td colspan="5" class="empty-cell" data-i18n="stats.empty">아직 등록한 작품이 없어요.</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

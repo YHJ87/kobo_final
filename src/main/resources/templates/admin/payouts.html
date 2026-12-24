@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('정산 지급 요청 - Kobo', 'title.adminPayouts')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!-- 정산 지급 요청. 크리에이터가 신청하면 잔액이 묶이고(차감), 관리자가 계좌로 입금한 뒤 '지급 완료'를 누르거나
+     사유를 적어 '반려'(묶인 잔액 복구)함. 처리 대기 건이 맨 위, 오래된 신청부터 보여줌 -->
+<main class="page container">
+    <div class="page-head">
+        <h1 class="page-title" data-i18n="ad.payoutsTitle">정산 지급 요청</h1>
+    </div>
+    <nav th:replace="~{fragments/admin_nav :: nav('payouts')}"></nav>
+
+    <div th:if="${msgKey}" class="alert alert--success" role="status"><span th:data-i18n="${msgKey}">처리했어요.</span></div>
+    <div th:if="${errorKey}" class="alert alert--danger" role="alert"><span th:data-i18n="${errorKey}">처리하지 못했어요.</span></div>
+
+    <form th:action="@{/admin/payouts}" method="get" class="filter-bar" role="search">
+        <input type="search" name="q" class="input" th:value="${result.q}" maxlength="50"
+               placeholder="크리에이터 닉네임 또는 이메일" data-i18n-placeholder="ad.searchPayout">
+        <select name="status" class="select" data-autosubmit data-i18n-aria-label="ad.statusFilter" aria-label="상태">
+            <option value="REQUESTED" th:selected="${result.filter == 'REQUESTED'}" data-i18n="ad.payout.REQUESTED">처리 대기</option>
+            <option value="PAID" th:selected="${result.filter == 'PAID'}" data-i18n="ad.payout.PAID">지급 완료</option>
+            <option value="REJECTED" th:selected="${result.filter == 'REJECTED'}" data-i18n="ad.payout.REJECTED">반려</option>
+            <option value="ALL" th:selected="${result.filter == 'ALL'}" data-i18n="ad.allStatus">모든 상태</option>
+        </select>
+        <button type="submit" class="btn btn-sm" data-i18n="prod.searchBtn">검색</button>
+    </form>
+
+    <p class="result-info"><span class="result-info__count"><strong th:text="${#numbers.formatInteger(result.totalCount, 0, 'COMMA')}">0</strong><span data-i18n="prod.countUnit">개</span></span></p>
+
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+            <tr>
+                <th scope="col" data-i18n="ad.colRequested">신청일</th>
+                <th scope="col" data-i18n="ad.colCreator">크리에이터</th>
+                <th scope="col" class="num" data-i18n="ad.colAmount">금액</th>
+                <th scope="col" data-i18n="ad.colAccount">입금 계좌 메모</th>
+                <th scope="col" data-i18n="cprod.colStatus">상태</th>
+                <th scope="col" data-i18n="ad.colAction">처리</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="p : ${result.items}">
+                <td class="meta" th:text="${#temporals.format(p.requestedAt, 'yyyy-MM-dd HH:mm')}">2026-01-01 12:00</td>
+                <td>
+                    <a th:href="@{/creators/{id}(id=${p.sellerId})}" class="link" th:text="${p.sellerNickname}">크리에이터</a><br>
+                    <span class="meta" th:text="${p.sellerEmail}">email</span>
+                </td>
+                <td class="num"><strong th:text="${#numbers.formatInteger(p.amount, 0, 'COMMA')}">10,000</strong><span class="unit" data-i18n="unit.won">원</span></td>
+                <td class="cell-clip"><span th:text="${p.accountMemo}">은행 계좌</span></td>
+                <td>
+                    <span class="badge" th:classappend="${p.status == 'PAID' ? 'badge--ok' : (p.status == 'REJECTED' ? 'badge--danger' : 'badge--warn')}"
+                          th:attr="data-i18n='ad.payout.' + ${p.status}" th:text="${p.status}">REQUESTED</span>
+                    <p th:if="${p.status == 'REJECTED' and p.rejectReason != null}" class="meta cell-note" th:text="${p.rejectReason}">사유</p>
+                    <p th:if="${p.processedAt != null}" class="meta cell-note" th:text="${#temporals.format(p.processedAt, 'yyyy-MM-dd HH:mm')}">처리일</p>
+                </td>
+                <td>
+                    <div th:if="${p.status == 'REQUESTED'}" class="action-stack">
+                        <!-- 입금을 끝낸 뒤에 누름. 확인창이 한 번 더 뜸 -->
+                        <form th:action="@{/admin/payouts/{id}/pay(id=${p.payoutId})}" method="post" data-confirm="ad.confirmPay">
+                            <input type="hidden" name="back" th:value="${'?q=' + (result.q != null ? #uris.escapeQueryParam(result.q) : '') + '&status=' + result.filter + '&page=' + result.page}">
+                            <button type="submit" class="btn btn-sm btn-primary" data-i18n="ad.payDone">지급 완료</button>
+                        </form>
+                        <details class="inline-action">
+                            <summary class="btn btn-sm btn-danger" data-i18n="ad.rejectBtn">반려</summary>
+                            <form th:action="@{/admin/payouts/{id}/reject(id=${p.payoutId})}" method="post" class="inline-action__form" data-confirm="ad.confirmReject">
+                                <input type="hidden" name="back" th:value="${'?q=' + (result.q != null ? #uris.escapeQueryParam(result.q) : '') + '&status=' + result.filter + '&page=' + result.page}">
+                                <input type="text" name="reason" class="input" maxlength="200" required
+                                       placeholder="반려 사유" data-i18n-placeholder="ad.rejectReasonPh" data-i18n-aria-label="ad.rejectReasonPh" aria-label="반려 사유">
+                                <button type="submit" class="btn btn-sm btn-danger" data-i18n="ad.rejectGo">반려 처리</button>
+                            </form>
+                        </details>
+                    </div>
+                </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(result.items)}">
+                <td colspan="6" class="empty-cell" data-i18n="ad.empty">조건에 맞는 항목이 없어요.</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <nav th:replace="~{fragments/admin_pager :: pager(${result}, '/admin/payouts')}"></nav>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

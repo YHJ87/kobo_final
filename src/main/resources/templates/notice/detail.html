@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('공지사항 - Kobo', 'title.noticeDetail')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!-- 공지 상세. 내용은 th:text 로만 출력해서 HTML 이 들어 있어도 글자로만 보여요(줄바꿈은 그대로). 일본어가 비어 있으면 한국어를 보여줌 -->
+<main class="page container container--md">
+    <a th:href="@{/notices}" class="back-link" data-i18n="ntc.back">← 공지 목록</a>
+
+    <article class="card ntc-detail">
+        <div class="ntc-item__top">
+            <span th:if="${notice.pinned}" class="badge badge--pin" data-i18n="ntc.pinned">고정</span>
+            <span class="badge" th:classappend="${notice.audience == 'CREATOR'} ? 'badge--creator' : (${notice.audience == 'USER'} ? 'badge--user' : 'badge--all')"
+                  th:attr="data-i18n='ntc.aud.' + ${notice.audience}" th:text="${notice.audience}">ALL</span>
+            <span th:if="${!notice.published}" class="badge badge--warn" data-i18n="ntc.hiddenBadge">숨김 (미리보기)</span>
+            <span class="meta" th:text="${#temporals.format(notice.publishedAt != null ? notice.publishedAt : notice.createdAt, 'yyyy-MM-dd HH:mm')}">2026-01-01 12:00</span>
+        </div>
+        <h1 class="ntc-detail__title">
+            <span class="t-ko" th:text="${notice.titleKo}">제목</span><span class="t-ja" th:text="${#strings.isEmpty(notice.titleJa) ? notice.titleKo : notice.titleJa}">タイトル</span>
+        </h1>
+        <div class="ntc-detail__body">
+            <span class="t-ko" th:text="${notice.contentKo}">내용</span><span class="t-ja" th:text="${#strings.isEmpty(notice.contentJa) ? notice.contentKo : notice.contentJa}">内容</span>
+        </div>
+    </article>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

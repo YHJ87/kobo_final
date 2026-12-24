@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('장바구니 - Kobo', 'title.cart')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<main class="page container container--md">
+    <div class="page-head">
+        <h1 class="page-title" data-i18n="cart.title">장바구니</h1>
+    </div>
+
+    <div th:if="${msg}" class="alert alert--success" role="status">
+        <span th:text="${msg}"></span>
+    </div>
+
+    <div th:if="${!#lists.isEmpty(items)}">
+        <!-- 선택 작품 주문용 폼 (체크된 productIds 를 GET 으로 전달) -->
+        <form id="checkoutForm" th:action="@{/orders/checkout}" method="get">
+
+            <!-- 열 너비를 고정한 grid. 한/일을 바꿔도 줄이 흔들리지 않음 -->
+            <div class="cart-list" role="table" data-i18n-aria-label="cart.title" aria-label="장바구니">
+                <div class="cart-head" role="row">
+                    <span role="columnheader"><span class="sr-only" data-i18n="cart.selectItem">이 작품 선택</span></span>
+                    <span role="columnheader" data-i18n="cart.colInfo">작품 정보</span>
+                    <span role="columnheader" data-i18n="cart.colCreator">크리에이터</span>
+                    <span role="columnheader" data-i18n="cart.colPrice">가격</span>
+                    <span role="columnheader"><span class="sr-only" data-i18n="cart.deleteBtn">삭제</span></span>
+                </div>
+
+                <div th:each="item : ${items}" class="cart-row" role="row">
+                    <span class="cart-check" role="cell">
+                        <input type="checkbox" name="productIds" class="item-checkbox"
+                               th:value="${item.productId}" th:data-price="${item.price}" checked
+                               data-i18n-aria-label="cart.selectItem" aria-label="이 작품 선택">
+                    </span>
+                    <span class="cart-info" role="cell">
+                        <span class="thumb thumb--sm"><img th:src="@{${item.thumbnailUrl}}" th:alt="${item.title}" loading="lazy"></span>
+                        <span class="cart-info__text">
+                            <span class="chip" th:classappend="'chip--' + ${item.category}"
+                                  th:attr="data-i18n='cat.' + ${item.category}" th:text="${item.category}">CATEGORY</span>
+                            <a th:href="@{/products/{id}(id=${item.productId})}" class="cart-title"><th:block th:replace="~{fragments/dual :: title(${item.title}, ${item.titleJa})}"></th:block></a>
+                        </span>
+                    </span>
+                    <span class="cart-creator" role="cell" th:text="${item.sellerNickname}">크리에이터</span>
+                    <!-- 장바구니 안의 금액 단위는 모두 'P'로 맞춤 (1P = 1원) -->
+                    <span class="cart-price price" role="cell">
+                        <span th:text="${#numbers.formatInteger(item.price, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.point">P</span>
+                    </span>
+                    <span class="cart-del" role="cell">
+                        <!-- data-cart-id 를 읽어서 공용 확인창을 띄움 -->
+                        <button type="button" class="btn btn-sm btn-danger js-delete" th:data-cart-id="${item.cartId}" data-i18n="cart.deleteBtn">삭제</button>
+                    </span>
+                </div>
+            </div>
+
+            <!-- 합계 및 주문하기 박스 -->
+            <div class="cart-summary">
+                <div>
+                    <span class="cart-summary__label">
+                        <span data-i18n="cart.selectedAmount">결제 예정 금액</span>
+                        <!-- 선택한 개수는 숫자 배지로 (어순을 신경 쓰지 않아도 됨) -->
+                        <span class="count-badge" id="selectedCount" th:text="${#lists.size(items)}" aria-live="polite">0</span>
+                    </span>
+                    <p id="selectedTotalPrice" class="cart-summary__amount"
+                       th:text="${#numbers.formatInteger(totalAmount, 0, 'COMMA')} + 'P'">0P</p>
+                </div>
+
+                <div class="cart-summary__buttons">
+                    <button type="button" id="btnToggleAll" class="btn btn-sm" data-i18n="cart.unselectAll">전체 해제</button>
+                    <a th:href="@{/products}" class="btn btn-sm" data-i18n="cart.continueShopping">쇼핑 계속하기</a>
+                    <button type="button" id="btnOrderSelected" class="btn btn-mint" data-i18n="cart.orderSelected">선택 작품 주문</button>
+                    <button type="button" id="btnOrderAll" class="btn btn-primary" data-i18n="cart.orderAll">전체 주문하기</button>
+                </div>
+            </div>
+        </form>
+
+        <!-- 개별 삭제 처리용 숨김 폼 -->
+        <form id="deleteForm" th:action="@{/cart/delete}" method="post" hidden>
+            <input type="hidden" name="cartId" id="deleteCartId">
+        </form>
+    </div>
+
+    <!-- 장바구니가 비어 있을 때 -->
+    <div th:if="${#lists.isEmpty(items)}" class="empty">
+        <svg class="empty__mark" aria-hidden="true"><use href="#kobo-mark"/></svg>
+        <p data-i18n="cart.emptyText">장바구니가 비어 있어요.</p>
+        <a th:href="@{/products}" class="btn btn-primary" data-i18n="cart.browseBtn">작품 둘러보기</a>
+    </div>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+<script th:inline="javascript">
+    const checkoutBaseUrl = /*[[@{/orders/checkout}]]*/ '/orders/checkout';
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const btnToggleAll = document.getElementById('btnToggleAll');
+        if (!btnToggleAll) return;   // 빈 장바구니
+
+        const itemCheckboxes = document.querySelectorAll('.item-checkbox');
+        const selectedCountEl = document.getElementById('selectedCount');
+        const selectedTotalPriceEl = document.getElementById('selectedTotalPrice');
+        const btnOrderSelected = document.getElementById('btnOrderSelected');
+        const btnOrderAll = document.getElementById('btnOrderAll');
+
+        // 선택된 작품의 개수와 금액을 다시 계산
+        // 금액 표기를 koboP() 로 통일 ('10,000P')
+        function updateSummary() {
+            let count = 0;
+            let total = 0;
+            itemCheckboxes.forEach(cb => {
+                if (cb.checked) {
+                    count++;
+                    total += parseInt(cb.dataset.price || '0', 10);
+                }
+            });
+
+            selectedCountEl.textContent = count;
+            selectedTotalPriceEl.textContent = koboP(total);
+
+            const allChecked = itemCheckboxes.length > 0 && count === itemCheckboxes.length;
+            btnToggleAll.textContent = koboT(allChecked ? 'cart.unselectAll' : 'cart.selectAll');
+            btnToggleAll.dataset.i18n = allChecked ? 'cart.unselectAll' : 'cart.selectAll';
+            btnOrderSelected.disabled = count === 0;
+        }
+
+        function setAllChecked(checked) {
+            itemCheckboxes.forEach(cb => cb.checked = checked);
+            updateSummary();
+        }
+
+        function goCheckout(ids) {
+            const params = new URLSearchParams();
+            ids.forEach(id => params.append('productIds', id));
+            window.location.href = checkoutBaseUrl + '?' + params.toString();
+        }
+
+        btnToggleAll.addEventListener('click', function () {
+            const allChecked = Array.from(itemCheckboxes).every(cb => cb.checked);
+            setAllChecked(!allChecked);
+        });
+        itemCheckboxes.forEach(cb => cb.addEventListener('change', updateSummary));
+
+        btnOrderSelected.addEventListener('click', function () {
+            const checked = Array.from(itemCheckboxes).filter(cb => cb.checked);
+            if (checked.length === 0) {
+                alert(koboT('cart.alertSelectOne'));
+                return;
+            }
+            goCheckout(checked.map(cb => cb.value));
+        });
+
+        btnOrderAll.addEventListener('click', function () {
+            setAllChecked(true);
+            goCheckout(Array.from(itemCheckboxes).map(cb => cb.value));
+        });
+
+        // 하나씩 삭제
+        document.querySelectorAll('.js-delete').forEach(btn => {
+            btn.addEventListener('click', function () {
+                if (!confirm(koboT('cart.confirmDelete'))) return;
+                document.getElementById('deleteCartId').value = btn.dataset.cartId;
+                document.getElementById('deleteForm').submit();
+            });
+        });
+
+        // 언어가 바뀌면 금액 단위와 버튼 문구를 다시 맞춤
+        window.addEventListener('koboLangChanged', updateSummary);
+        updateSummary();
+    });
+</script>
+
+</body>
+</html>

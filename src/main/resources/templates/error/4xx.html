@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('요청을 처리할 수 없어요 - Kobo', 'title.error')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!-- 그 밖의 4xx 오류 오류 화면. Spring Boot 가 해당 상태 코드일 때 이 파일(error/4xx.html)을 자동으로 보여줌 -->
+<main th:replace="~{fragments/error_page :: page('⚠', 'err.generic.title', 'err.generic.desc')}"></main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

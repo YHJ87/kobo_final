@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.kobo.kobo.mapper.CartMapper">
+
+    <select id="existsInCart" resultType="int">
+        SELECT COUNT(*)
+        FROM cart_item
+        WHERE member_id = #{memberId} AND product_id = #{productId}
+    </select>
+
+    <insert id="insertCartItem">
+        INSERT INTO cart_item (member_id, product_id)
+        VALUES (#{memberId}, #{productId})
+    </insert>
+
+    <select id="findByMemberId" parameterType="long" resultType="com.kobo.kobo.dto.CartItemDTO">
+        SELECT
+            c.cart_id, c.member_id, c.product_id, c.created_at,
+            p.category, p.title, p.title_ja, p.price, p.thumbnail_url,
+            m.nickname AS seller_nickname
+        FROM cart_item c
+                 JOIN product p
+                 ON c.product_id = p.product_id
+                 JOIN member m
+                 ON p.seller_id = m.member_id
+        WHERE c.member_id = #{memberId}
+          AND p.status = 'ON_SALE'
+        ORDER BY c.created_at DESC
+    </select>
+
+    <delete id="deleteCartItem">
+        DELETE FROM cart_item
+        WHERE cart_id = #{cartId} AND member_id = #{memberId}
+    </delete>
+
+    <delete id="deleteByMemberAndProductIds">
+        DELETE FROM cart_item
+        WHERE member_id = #{memberId}
+        AND product_id IN
+        <foreach collection="productIds" item="pid" open="(" separator="," close=")">
+            #{pid}
+        </foreach>
+    </delete>
+
+</mapper>

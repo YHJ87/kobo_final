@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('회원가입 - Kobo', 'title.signup')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<main>
+    <section class="card auth-card">
+        <svg class="auth-card__mark" aria-hidden="true"><use href="#kobo-mark"/></svg>
+        <h1 class="auth-card__title" data-i18n="signup.title">Kobo 회원가입</h1>
+
+        <!-- 서버가 내려주는 오류 문구는 그대로 표시 -->
+        <div th:if="${errorMessage}" class="alert alert--danger" role="alert">
+            <span th:text="${errorMessage}"></span>
+        </div>
+
+        <form th:action="@{/auth/signup}" th:object="${signupDTO}" method="post" class="form">
+            <div class="field">
+                <label for="email" class="label" data-i18n="signup.emailLabel">이메일</label>
+                <input type="email" id="email" th:field="*{email}" class="input" autocomplete="email"
+                       placeholder="example@kobo.com">
+                <p th:if="${#fields.hasErrors('email')}" th:errors="*{email}" class="field__error"></p>
+            </div>
+            <div class="field">
+                <label for="password" class="label" data-i18n="signup.pwLabel">비밀번호</label>
+                <input type="password" id="password" th:field="*{password}" class="input" autocomplete="new-password"
+                       placeholder="4~20자로 입력해 주세요" data-i18n-placeholder="signup.pwPlaceholder">
+                <p th:if="${#fields.hasErrors('password')}" th:errors="*{password}" class="field__error"></p>
+            </div>
+            <div class="field">
+                <label for="nickname" class="label" data-i18n="signup.nickLabel">닉네임</label>
+                <input type="text" id="nickname" th:field="*{nickname}" class="input" autocomplete="nickname"
+                       placeholder="사용할 닉네임 (2~15자)" data-i18n-placeholder="signup.nickPlaceholder">
+                <p th:if="${#fields.hasErrors('nickname')}" th:errors="*{nickname}" class="field__error"></p>
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg btn-block" data-i18n="signup.submit">가입하기</button>
+        </form>
+
+        <p class="auth-card__foot">
+            <span data-i18n="signup.hasAccount">이미 계정이 있으세요?</span>
+            <a th:href="@{/auth/login}" class="link" data-i18n="signup.loginLink">로그인</a>
+        </p>
+    </section>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

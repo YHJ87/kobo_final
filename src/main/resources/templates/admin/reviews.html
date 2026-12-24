@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('리뷰 관리 - Kobo', 'title.adminReviews')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!-- 리뷰 관리: 악성 리뷰는 삭제하지 않고 '숨김' 처리. 사유가 필수이고, 작성자에게 알림이 가며, 언제든 복원할 수 있음 -->
+<main class="page container">
+    <div class="page-head">
+        <h1 class="page-title" data-i18n="arv.title">리뷰 관리</h1>
+    </div>
+    <nav th:replace="~{fragments/admin_nav :: nav('reviews')}"></nav>
+
+    <div th:if="${msgKey}" class="alert alert--success" role="status"><span th:data-i18n="${msgKey}">처리했어요.</span></div>
+    <div th:if="${errorKey}" class="alert alert--danger" role="alert"><span th:data-i18n="${errorKey}">처리하지 못했어요.</span></div>
+
+    <form th:action="@{/admin/reviews}" method="get" class="filter-bar" role="search">
+        <input type="search" name="q" class="input" th:value="${result.q}" maxlength="50"
+               placeholder="내용, 작품명, 닉네임 또는 이메일" data-i18n-placeholder="arv.searchPh">
+        <select name="status" class="select" data-autosubmit data-i18n-aria-label="ad.statusFilter" aria-label="상태">
+            <option value="ALL" th:selected="${result.filter == 'ALL'}" data-i18n="ad.allStatus">모든 상태</option>
+            <option value="VISIBLE" th:selected="${result.filter == 'VISIBLE'}" data-i18n="arv.visible">공개</option>
+            <option value="HIDDEN" th:selected="${result.filter == 'HIDDEN'}" data-i18n="arv.hidden">숨김</option>
+        </select>
+        <select name="rating" class="select" data-autosubmit data-i18n-aria-label="arv.colRating" aria-label="별점">
+            <option value="0" th:selected="${result.filter2 == '0'}" data-i18n="arv.allRating">모든 별점</option>
+            <option th:each="n : ${#numbers.sequence(5, 1, -1)}" th:value="${n}" th:selected="${result.filter2 == #strings.toString(n)}"
+                    th:text="${'★'.repeat(n)}">★★★★★</option>
+        </select>
+        <button type="submit" class="btn btn-sm" data-i18n="prod.searchBtn">검색</button>
+    </form>
+
+    <p class="result-info"><span class="result-info__count"><strong th:text="${#numbers.formatInteger(result.totalCount, 0, 'COMMA')}">0</strong><span data-i18n="prod.countUnit">개</span></span></p>
+
+    <div class="order-list">
+        <article th:each="r : ${result.items}" class="order-card" th:classappend="${r.hidden} ? 'is-canceled'">
+            <header class="order-card__head">
+                <div class="order-card__no">
+                    <a th:href="@{/admin/members/{id}(id=${r.memberId})}" class="table-title"><strong th:text="${r.memberNickname}">닉네임</strong></a>
+                    <span class="meta" th:text="${r.memberEmail}">email</span>
+                    <span class="meta" th:text="${#temporals.format(r.createdAt, 'yyyy-MM-dd HH:mm')}">2026-01-01 12:00</span>
+                </div>
+                <div class="order-card__badges">
+                    <span class="arv-stars" th:text="${'★'.repeat(r.rating) + '☆'.repeat(5 - r.rating)}">★★★★☆</span>
+                    <span th:if="${r.hidden}" class="badge badge--danger" data-i18n="arv.hidden">숨김</span>
+                    <span th:unless="${r.hidden}" class="badge badge--ok" data-i18n="arv.visible">공개</span>
+                </div>
+            </header>
+            <div class="inq-card__body">
+                <p class="meta"><span data-i18n="md.colProduct">작품</span>:
+                    <a th:href="@{/products/{id}(id=${r.productId})}" class="table-title">
+                        <span class="t-ko" th:text="${r.productTitle}">작품</span><span class="t-ja" th:text="${#strings.isEmpty(r.productTitleJa) ? r.productTitle : r.productTitleJa}">作品</span></a></p>
+                <p class="inq-text" th:if="${!#strings.isEmpty(r.content)}" th:text="${r.content}">내용</p>
+                <p class="meta" th:if="${#strings.isEmpty(r.content)}" data-i18n="arv.noContent">(별점만 남긴 리뷰)</p>
+
+                <!-- 숨김: 사유 표시 + 복원 -->
+                <div th:if="${r.hidden}" class="inq-answer inq-answer--inline arv-hidden">
+                    <p class="inq-answer__head"><span data-i18n="arv.hiddenReason">숨김 사유</span>
+                        <span class="meta" th:text="${#temporals.format(r.hiddenAt, 'yyyy-MM-dd HH:mm')}">2026-01-01 12:00</span></p>
+                    <p class="inq-text" th:text="${r.hiddenReason}">사유</p>
+                    <form th:action="@{/admin/reviews/{id}/restore(id=${r.reviewId})}" method="post" class="arv-restore">
+                        <input type="hidden" name="back" th:value="${'?q=' + (result.q != null ? #uris.escapeQueryParam(result.q) : '') + '&status=' + result.filter + '&rating=' + result.filter2 + '&page=' + result.page}">
+                        <button type="submit" class="btn btn-sm" data-i18n="arv.restore">복원</button>
+                    </form>
+                </div>
+
+                <!-- 공개: 숨김 (사유 필수) -->
+                <form th:unless="${r.hidden}" th:action="@{/admin/reviews/{id}/hide(id=${r.reviewId})}" method="post" class="arv-hide-form" data-confirm="arv.confirmHide">
+                    <input type="hidden" name="back" th:value="${'?q=' + (result.q != null ? #uris.escapeQueryParam(result.q) : '') + '&status=' + result.filter + '&rating=' + result.filter2 + '&page=' + result.page}">
+                    <input type="text" name="reason" class="input" maxlength="200" required
+                           placeholder="숨김 사유 (작성자에게 알림이 가요)" data-i18n-placeholder="arv.reasonPh" data-i18n-aria-label="arv.reasonPh" aria-label="숨김 사유">
+                    <button type="submit" class="btn btn-sm btn-danger" data-i18n="arv.hide">숨기기</button>
+                </form>
+            </div>
+        </article>
+    </div>
+
+    <div th:if="${#lists.isEmpty(result.items)}" class="empty-state">
+        <p class="empty-state__title" data-i18n="arv.empty">조건에 맞는 리뷰가 없어요.</p>
+    </div>
+
+    <nav th:if="${result.totalPages > 1}" class="pager" data-i18n-aria-label="prod.pager" aria-label="페이지 이동">
+        <a th:if="${result.page > 1}" class="pager__link pager__link--text" rel="prev" data-i18n="prod.prev"
+           th:href="@{/admin/reviews(q=${result.q},status=${result.filter},rating=${result.filter2},page=${result.page - 1})}">이전</a>
+        <a th:each="p : ${#numbers.sequence(result.startPage, result.endPage)}" class="pager__link"
+           th:classappend="${p == result.page ? 'is-current' : ''}" th:attr="aria-current=${p == result.page ? 'page' : null}"
+           th:text="${p}" th:href="@{/admin/reviews(q=${result.q},status=${result.filter},rating=${result.filter2},page=${p})}">1</a>
+        <a th:if="${result.page < result.totalPages}" class="pager__link pager__link--text" rel="next" data-i18n="prod.next"
+           th:href="@{/admin/reviews(q=${result.q},status=${result.filter},rating=${result.filter2},page=${result.page + 1})}">다음</a>
+    </nav>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

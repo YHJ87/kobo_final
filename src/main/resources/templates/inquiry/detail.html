@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('문의 내용 - Kobo', 'title.inquiryDetail')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!-- 내 문의 상세 + 관리자 답변 -->
+<main class="page container container--md">
+    <p><a th:href="@{/inquiries}" class="link-muted" data-i18n="inq.back">← 문의 목록</a></p>
+
+    <article class="card inq-detail">
+        <div class="inq-item__top">
+            <span class="badge" th:attr="data-i18n='inq.cat.' + ${inquiry.category}" th:text="${inquiry.category}">ACCOUNT</span>
+            <span class="badge" th:classappend="${inquiry.status == 'ANSWERED'} ? 'badge--ok' : 'badge--warn'"
+                  th:attr="data-i18n='inq.status.' + ${inquiry.status}" th:text="${inquiry.status}">OPEN</span>
+            <span class="meta" th:text="${#temporals.format(inquiry.createdAt, 'yyyy-MM-dd HH:mm')}">2026-01-01 12:00</span>
+        </div>
+        <h1 class="inq-detail__title" th:text="${inquiry.title}">제목</h1>
+        <p class="inq-text" th:text="${inquiry.content}">내용</p>
+    </article>
+
+    <section th:if="${inquiry.status == 'ANSWERED'}" class="card inq-answer">
+        <h2 class="inq-answer__head"><span data-i18n="inq.answerTitle">관리자 답변</span>
+            <span class="meta" th:text="${#temporals.format(inquiry.answeredAt, 'yyyy-MM-dd HH:mm')}">2026-01-01 12:00</span></h2>
+        <p class="inq-text" th:text="${inquiry.answer}">답변</p>
+    </section>
+    <p th:if="${inquiry.status == 'OPEN'}" class="alert" role="status"><span data-i18n="inq.waiting">답변을 기다리고 있어요. 답변이 달리면 알림으로 알려드려요.</span></p>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

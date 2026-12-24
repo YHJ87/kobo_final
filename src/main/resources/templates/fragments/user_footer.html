@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<!--
+    공통 푸터. 소개 문구(footer.tagline)는 한/일로 바뀌고, 로고는 헤더의 #kobo-mark 를 다시 씀
+-->
+<footer th:fragment="footer" class="site-footer">
+    <div class="container site-footer__inner">
+        <span class="logo">
+            <svg class="logo__mark" aria-hidden="true"><use href="#kobo-mark"/></svg>
+            <span class="logo__word">Kobo</span>
+        </span>
+        <p data-i18n="footer.tagline">크리에이터를 위한 디지털 작품 마켓</p>
+        <p>© 2026 Kobo. All rights reserved.</p>
+    </div>
+</footer>
+</html>

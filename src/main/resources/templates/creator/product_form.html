@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('작품 등록 - Kobo', 'title.creatorForm')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!--
+    작품 '등록'과 '수정'이 같은 폼을 씀 (editMode 가 true 면 수정)
+      - 한국어/일본어 제목을 따로 입력 (둘 중 하나만 적어도 됨)
+      - 이용 범위 체크박스 (상업적 이용 / 수정·가공 / 크레딧 표기 필요)
+      - 미리보기 이미지 여러 장 (최대 5장). 수정 화면에서는 올려 둔 미리보기를 체크해서 삭제할 수 있음
+      - 수정 화면: 대표 이미지·판매 파일은 '바꿀 때만' 올리면 됨 (안 올리면 그대로)
+      - 오류는 서버가 문장 대신 문구 키(errorKey)를 넘겨줘서, 일본어 화면에서도 번역됨
+-->
+<main class="page container container--sm">
+    <h1 class="page-title page-title--spaced" th:if="${!editMode}" data-i18n="cform.title">새 작품 등록</h1>
+    <h1 class="page-title page-title--spaced" th:if="${editMode}" data-i18n="cform.editTitle">작품 수정</h1>
+
+    <div th:if="${errorKey}" class="alert alert--danger" role="alert">
+        <span th:data-i18n="${errorKey}">오류가 발생했어요.</span>
+    </div>
+
+    <form th:action="${editMode} ? @{/creator/products/{id}/edit(id=${productId})} : @{/creator/products/new}"
+          th:object="${productDTO}" method="post" enctype="multipart/form-data" class="form">
+
+        <div class="field">
+            <label for="category" class="label is-required" data-i18n="cform.catLabel">카테고리</label>
+            <select id="category" th:field="*{category}" class="select">
+                <option value="" data-i18n="cform.catDefault">카테고리를 선택해 주세요</option>
+                <!-- 카테고리 4종. 문구는 카테고리 사전(cat.*)을 같이 씀. 소품·아이콘·스티커·이펙트는 '기타'에 등록 -->
+                <option value="CHARACTER" data-i18n="cat.CHARACTER">캐릭터</option>
+                <option value="BACKGROUND" data-i18n="cat.BACKGROUND">배경</option>
+                <option value="COSTUME" data-i18n="cat.COSTUME">의상</option>
+                <option value="OTHER" data-i18n="cat.OTHER">기타</option>
+            </select>
+            <p th:if="${#fields.hasErrors('category')}" th:errors="*{category}" class="field__error"></p>
+        </div>
+
+        <!-- 제목: 한국어 / 일본어를 따로. 하나만 적으면 다른 언어 화면에서도 그 제목이 보임 -->
+        <div class="field">
+            <label for="title" class="label" data-i18n="cform.titleKoLabel">작품명 (한국어)</label>
+            <input type="text" id="title" th:field="*{title}" class="input" maxlength="100" lang="ko"
+                   placeholder="예: 파스텔 토끼 소녀 캐릭터 세트" data-i18n-placeholder="cform.titlePlaceholder">
+            <p th:if="${#fields.hasErrors('title')}" th:errors="*{title}" class="field__error"></p>
+        </div>
+        <div class="field">
+            <label for="titleJa" class="label" data-i18n="cform.titleJaLabel">작품명 (일본어)</label>
+            <input type="text" id="titleJa" th:field="*{titleJa}" class="input" maxlength="100" lang="ja"
+                   placeholder="例：パステルうさぎ少女キャラクターセット" data-i18n-placeholder="cform.titleJaPlaceholder">
+            <p class="field__hint" data-i18n="cform.titleHint">한국어·일본어 중 하나만 적어도 돼요. 비워 둔 쪽에는 적은 제목이 그대로 보여요.</p>
+            <p th:if="${#fields.hasErrors('titleJa')}" th:errors="*{titleJa}" class="field__error"></p>
+        </div>
+
+        <div class="field">
+            <label for="price" class="label is-required" data-i18n="cform.priceLabel">판매 가격 (원)</label>
+            <input type="number" id="price" th:field="*{price}" class="input" min="0" step="100" inputmode="numeric"
+                   placeholder="예: 5000" data-i18n-placeholder="cform.pricePlaceholder">
+            <p th:if="${#fields.hasErrors('price')}" th:errors="*{price}" class="field__error"></p>
+        </div>
+
+        <div class="field">
+            <label for="description" class="label is-required" data-i18n="cform.descLabel">작품 설명</label>
+            <textarea id="description" th:field="*{description}" class="textarea" rows="6"
+                      placeholder="파일 구성, 해상도, 라이선스 안내 등을 적어 주세요." data-i18n-placeholder="cform.descPlaceholder"></textarea>
+            <p th:if="${#fields.hasErrors('description')}" th:errors="*{description}" class="field__error"></p>
+        </div>
+
+        <!-- 이용 범위 -->
+        <fieldset class="field fieldset">
+            <legend class="label" data-i18n="cform.licenseLabel">이용 범위</legend>
+            <p class="field__hint" data-i18n="cform.licenseHint">개인 이용은 항상 가능하고, 재배포·재판매는 항상 불가예요. 나머지는 직접 정해 주세요.</p>
+            <label class="check" for="licenseCommercial">
+                <input type="checkbox" id="licenseCommercial" th:field="*{licenseCommercial}">
+                <span data-i18n="cform.licCommercial">상업적 이용 가능 (굿즈 판매, 영상 수익화 등)</span>
+            </label>
+            <label class="check" for="licenseModify">
+                <input type="checkbox" id="licenseModify" th:field="*{licenseModify}">
+                <span data-i18n="cform.licModify">수정·가공 가능 (색 변경, 합성 등)</span>
+            </label>
+            <label class="check" for="licenseCredit">
+                <input type="checkbox" id="licenseCredit" th:field="*{licenseCredit}">
+                <span data-i18n="cform.licCredit">이용할 때 크레딧(출처) 표기가 필요해요</span>
+            </label>
+        </fieldset>
+
+        <!-- 대표 이미지 -->
+        <div class="field">
+            <label for="thumbnailFile" class="label" th:classappend="${!editMode} ? 'is-required'" data-i18n="cform.thumbLabel">대표 이미지 (JPG, PNG)</label>
+            <div th:if="${editMode and existing != null}" class="current-image">
+                <span class="thumb thumb--sm"><img th:src="@{${existing.thumbnailUrl}}" alt=""></span>
+                <span class="meta" data-i18n="cform.currentImage">지금 등록된 이미지예요. 바꿀 때만 새로 올려 주세요.</span>
+            </div>
+            <input type="file" id="thumbnailFile" name="thumbnailFile" class="file-input" accept="image/*" th:required="${!editMode}">
+        </div>
+
+        <!-- 미리보기 이미지 (여러 장) -->
+        <div class="field">
+            <label for="previewFiles" class="label" data-i18n="cform.previewLabel">미리보기 이미지 (최대 5장)</label>
+            <p class="field__hint" data-i18n="cform.previewHint">작품 상세 화면에서 대표 이미지 옆에 함께 보여요. JPG, PNG, GIF, WEBP / 한 장당 5MB까지.</p>
+            <!-- 수정 화면: 올려 둔 미리보기. 체크하면 저장할 때 삭제됨 -->
+            <ul th:if="${editMode and existing != null and !#lists.isEmpty(existing.previews)}" class="preview-edit">
+                <li th:each="pv : ${existing.previews}" class="preview-edit__item">
+                    <span class="thumb thumb--sm"><img th:src="@{${pv.imageUrl}}" alt="" loading="lazy"></span>
+                    <label class="check" th:for="'rm' + ${pv.imageId}">
+                        <input type="checkbox" name="removePreviewIds" th:id="'rm' + ${pv.imageId}" th:value="${pv.imageId}">
+                        <span data-i18n="cform.previewRemove">삭제</span>
+                    </label>
+                </li>
+            </ul>
+            <input type="file" id="previewFiles" name="previewFiles" class="file-input" accept="image/*" multiple>
+        </div>
+
+        <!-- 판매 파일 -->
+        <div class="field">
+            <label for="assetFile" class="label" th:classappend="${!editMode} ? 'is-required'" data-i18n="cform.assetLabel">판매할 파일 (ZIP, PNG, PSD, CLIP 등)</label>
+            <p th:if="${editMode}" class="field__hint" data-i18n="cform.assetEditHint">파일을 바꾸면 이미 구매한 분도 새 파일을 받게 돼요. 바꿀 때만 올려 주세요.</p>
+            <input type="file" id="assetFile" name="assetFile" class="file-input" th:required="${!editMode}">
+        </div>
+
+        <div class="actions">
+            <a th:href="${editMode} ? @{/creator/products} : @{/mypage}" class="btn btn--grow-1" data-i18n="cform.cancel">취소</a>
+            <button type="submit" class="btn btn-primary btn--grow-2" th:attr="data-i18n=${editMode ? 'cform.save' : 'cform.submit'}" th:text="${editMode ? '저장하기' : '작품 등록하기'}">작품 등록하기</button>
+        </div>
+    </form>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

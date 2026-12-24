@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- 관리자 작업 기록: INSERT 만 있음 (수정·삭제 없음) -->
+<mapper namespace="com.kobo.kobo.mapper.AuditMapper">
+    <insert id="insertLog">
+        INSERT INTO admin_audit_log (admin_id, action, target_type, target_id, detail)
+        VALUES (#{adminId}, #{action}, #{targetType}, #{targetId}, #{detail})
+    </insert>
+</mapper>

@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('포인트 충전 - Kobo', 'title.charge')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!--
+    포인트 충전 화면 (1P = 1원)
+      - 금액을 고르면(추천 버튼 또는 직접 입력) 적립률·받는 포인트가 바로 계산됨. 큰 금액일수록 적립률이 올라감
+      - 결제는 작품 결제와 같은 방식: 한국(KRW · Toss) / 일본(JPY · Stripe)
+      - 실제 지급 포인트는 서버(ChargePolicy)가 다시 계산. 이 화면의 숫자는 미리보기
+      - 적립률 표(.tier-row)의 data-min / data-rate 를 JS 가 읽어서 계산. 그래서 적립률은 ChargePolicy 한 곳만 고치면 됨
+-->
+<main class="page container container--sm">
+    <h1 class="page-title page-title--spaced" data-i18n="pc.title">포인트 충전</h1>
+
+    <!-- 결제 완료 안내 (flash) -->
+    <section th:if="${chargeDone}" class="notice notice--ok charge-done" role="status">
+        <span class="badge badge--ok" data-i18n="pc.doneBadge">충전 완료</span>
+        <p class="charge-done__total"><strong th:text="${#numbers.formatInteger(chargeDone.totalPoint, 0, 'COMMA')}">5,100</strong><span class="unit" data-i18n="unit.point">P</span></p>
+        <p class="meta" th:if="${chargeDone.bonusPoint > 0}">
+            <span data-i18n="pc.doneBase">기본</span> <span th:text="${#numbers.formatInteger(chargeDone.basePoint, 0, 'COMMA')}">5,000</span>P
+            <span aria-hidden="true">+</span>
+            <span data-i18n="pc.doneBonus">적립</span> <span th:text="${#numbers.formatInteger(chargeDone.bonusPoint, 0, 'COMMA')}">100</span>P
+            (<span th:text="${chargeDone.bonusRate}">2</span>%)
+        </p>
+    </section>
+    <div th:if="${errorKey}" class="alert alert--danger" role="alert"><span th:data-i18n="${errorKey}">오류</span></div>
+
+    <!-- 보유 포인트 -->
+    <section class="card">
+        <div class="sum-line">
+            <span data-i18n="chk.availablePoint">보유 포인트</span>
+            <span class="point-available"><span th:text="${#numbers.formatInteger(balance, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.point">P</span></span>
+        </div>
+    </section>
+
+    <!-- 금액 선택 -->
+    <section class="card">
+        <h2 class="card__title" data-i18n="pc.amountHeader">충전할 금액</h2>
+        <div class="amount-grid">
+            <button type="button" th:each="o : ${presets}" class="amount-btn" th:attr="data-amount=${o.amount}">
+                <span class="amount-btn__won"><span th:text="${#numbers.formatInteger(o.amount, 0, 'COMMA')}">5,000</span><span class="unit" data-i18n="unit.won">원</span></span>
+                <span class="amount-btn__bonus" th:if="${o.ratePercent > 0}">+<span th:text="${o.ratePercent}">2</span>%</span>
+            </button>
+        </div>
+        <div class="field">
+            <label for="chargeAmount" class="label" data-i18n="pc.customLabel">직접 입력</label>
+            <input type="number" id="chargeAmount" class="input" inputmode="numeric"
+                   th:min="${minAmount}" th:max="${maxAmount}" th:step="${unit}" value="5000">
+            <p class="field__hint" data-i18n="pc.customHint">1,000원 단위로 1,000원부터 500,000원까지 충전할 수 있어요.</p>
+        </div>
+
+        <!-- 선택한 금액의 결과 (JS 가 채움) -->
+        <div class="charge-summary" aria-live="polite">
+            <div class="sum-line"><span class="meta" data-i18n="pc.sumPay">결제 금액</span><span id="sumPay" class="price">0원</span></div>
+            <div class="sum-line"><span class="meta"><span data-i18n="pc.sumBonus">적립 포인트</span> <span id="sumRate" class="rate-chip">0%</span></span><span id="sumBonus" class="price">+0P</span></div>
+            <div class="sum-line sum-line--total"><span class="label" data-i18n="pc.sumTotal">받는 포인트</span><span id="sumTotal" class="sum-line__final">0P</span></div>
+        </div>
+    </section>
+
+    <!-- 적립률 표 (정책은 서버 ChargePolicy 한 곳에서만 정함) -->
+    <section class="card">
+        <h2 class="card__title" data-i18n="pc.tierHeader">적립률 안내</h2>
+        <p class="meta" data-i18n="pc.tierDesc">한 번에 많이 충전할수록 적립률이 올라가요.</p>
+        <ul class="tier-list">
+            <li th:each="t : ${tiers}" class="tier-row" th:attr="data-min=${t.amount},data-rate=${t.ratePercent}">
+                <span class="tier-row__amount"><span th:text="${#numbers.formatInteger(t.amount, 0, 'COMMA')}">5,000</span><span data-i18n="pc.tierOrMore">원 이상</span></span>
+                <span class="tier-row__rate"><span th:text="${t.ratePercent}">2</span>%</span>
+            </li>
+        </ul>
+    </section>
+
+    <!-- 결제 지역 / 수단 (작품 결제 화면과 같은 방식) -->
+    <section class="card">
+        <h2 class="card__title" data-i18n="chk.methodHeader">결제 지역과 방법</h2>
+        <div class="choice-grid">
+            <div>
+                <input type="radio" class="choice__input" name="pgRegion" id="regionKr" value="KR" checked>
+                <label class="choice" for="regionKr" lang="ko">🇰🇷 한국 결제 (KRW · Toss)</label>
+            </div>
+            <div>
+                <input type="radio" class="choice__input" name="pgRegion" id="regionJp" value="JP">
+                <label class="choice" for="regionJp" lang="ja">🇯🇵 日本決済 (JPY · Stripe)</label>
+            </div>
+        </div>
+        <div id="tossSubMethods" class="sub-methods">
+            <label class="check" for="methodCard">
+                <input type="radio" name="payMethod" id="methodCard" value="CARD" checked>
+                <span data-i18n="chk.methodCard">신용·체크카드 (간편결제 포함)</span>
+            </label>
+            <label class="check" for="methodTransfer">
+                <input type="radio" name="payMethod" id="methodTransfer" value="TRANSFER">
+                <span data-i18n="chk.methodTransfer">계좌이체</span>
+            </label>
+        </div>
+        <p id="stripeSubInfo" class="sub-info" hidden data-i18n="chk.stripeInfo">
+            일본 엔화(JPY) 기준으로 Stripe 결제 페이지에서 해외 카드(Visa, Mastercard, JCB, AMEX)로 결제돼요. (최소 결제 금액 ¥50)
+        </p>
+        <p id="jpyEstimateDisplay" class="sum-note" hidden></p>
+    </section>
+
+    <!-- 일본 Stripe 결제 이동용 숨김 POST 폼 -->
+    <form id="stripePayForm" th:action="@{/points/charge/stripe}" method="post" hidden>
+        <input type="hidden" name="orderId" th:value="${merchantUid}">
+        <input type="hidden" name="amount" id="stripeFormAmount">
+    </form>
+
+    <div class="stack section-gap">
+        <button type="button" id="payButton" class="btn btn-primary btn-lg btn-block">충전하기</button>
+        <p class="meta charge-note" data-i18n="pc.refundNote">충전한 포인트는 작품을 살 때만 쓸 수 있어요. 충전 취소·환불은 고객 문의로 접수해 주세요.</p>
+    </div>
+
+    <!-- 최근 충전 내역 -->
+    <section class="card section-gap">
+        <h2 class="card__title" data-i18n="pc.historyHeader">최근 충전 내역</h2>
+        <ul th:if="${!#lists.isEmpty(recentCharges)}" class="charge-history">
+            <li th:each="c : ${recentCharges}" class="charge-history__item">
+                <span class="meta" th:text="${#temporals.format(c.createdAt, 'yyyy.MM.dd HH:mm')}">2026.01.01 12:00</span>
+                <span><span th:text="${#numbers.formatInteger(c.payAmount, 0, 'COMMA')}">5,000</span><span class="unit" data-i18n="unit.won">원</span></span>
+                <strong class="charge-history__point">+<span th:text="${#numbers.formatInteger(c.totalPoint, 0, 'COMMA')}">5,100</span><span class="unit" data-i18n="unit.point">P</span></strong>
+            </li>
+        </ul>
+        <p th:if="${#lists.isEmpty(recentCharges)}" class="empty-text" data-i18n="pc.historyEmpty">아직 충전한 내역이 없어요.</p>
+    </section>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+<!-- 토스페이먼츠 v2 SDK -->
+<script src="https://js.tosspayments.com/v2/standard"></script>
+<script th:inline="javascript">
+    /* 서버가 내려주는 결제 정보 (작품 결제 화면과 같은 방식) */
+    const clientKey = /*[[${tossClientKey}]]*/ '';
+    const rawCustomerKey = /*[[${customerKey}]]*/ 'ANONYMOUS_CUSTOMER';
+    const customerKey = rawCustomerKey.length < 22 ? rawCustomerKey.padEnd(22, '_0') : rawCustomerKey;
+    const merchantUid = /*[[${merchantUid}]]*/ '';
+    const buyerName = /*[[${buyerName}]]*/ '';
+    const buyerEmail = /*[[${buyerEmail}]]*/ '';
+    const MIN_AMOUNT = /*[[${minAmount}]]*/ 1000;
+    const MAX_AMOUNT = /*[[${maxAmount}]]*/ 500000;
+    const UNIT = /*[[${unit}]]*/ 1000;
+
+    const tossPayments = TossPayments(clientKey);
+    const payment = tossPayments.payment({ customerKey });
+
+    const amountInput = document.getElementById('chargeAmount');
+    const payButton = document.getElementById('payButton');
+    const tossSubMethods = document.getElementById('tossSubMethods');
+    const stripeSubInfo = document.getElementById('stripeSubInfo');
+    const jpyEstimateDisplay = document.getElementById('jpyEstimateDisplay');
+
+    // 적립률 표(.tier-row)에서 정책을 읽음 (서버 ChargePolicy 와 같은 값)
+    const tiers = Array.from(document.querySelectorAll('.tier-row')).map(function (row) {
+        return { min: parseInt(row.dataset.min, 10), rate: parseInt(row.dataset.rate, 10) };
+    });
+    function rateFor(amount) {
+        let rate = 0;
+        tiers.forEach(function (t) { if (amount >= t.min) rate = t.rate; });
+        return rate;
+    }
+    function isValid(amount) {
+        return Number.isInteger(amount) && amount >= MIN_AMOUNT && amount <= MAX_AMOUNT && amount % UNIT === 0;
+    }
+    function currentAmount() { return parseInt(amountInput.value || '0', 10); }
+
+    // 금액·적립·버튼 문구를 현재 상태(금액, 지역, 언어)에 맞게 다시 그림
+    function update() {
+        const amount = currentAmount();
+        const ok = isValid(amount);
+        const rate = ok ? rateFor(amount) : 0;
+        const bonus = ok ? Math.floor(amount * rate / 100) : 0;
+
+        document.getElementById('sumPay').textContent = koboWon(ok ? amount : 0);
+        document.getElementById('sumRate').textContent = rate + '%';
+        document.getElementById('sumBonus').textContent = '+' + koboP(bonus);
+        document.getElementById('sumTotal').textContent = koboP(ok ? amount + bonus : 0);
+
+        document.querySelectorAll('.amount-btn').forEach(function (b) {
+            b.classList.toggle('is-active', parseInt(b.dataset.amount, 10) === amount);
+        });
+
+        const region = document.querySelector('input[name="pgRegion"]:checked').value;
+        payButton.disabled = !ok;
+        if (region === 'JP') {
+            const jpy = Math.max(50, Math.round((ok ? amount : 0) / 10)).toLocaleString();
+            tossSubMethods.hidden = true;
+            stripeSubInfo.hidden = false;
+            jpyEstimateDisplay.hidden = !ok;
+            jpyEstimateDisplay.textContent = koboT('chk.jpyEstimate', { amount: jpy });
+            payButton.textContent = koboT('pc.payJpy', { amount: jpy });
+            payButton.className = 'btn btn-lg btn-block btn-ink';
+        } else {
+            tossSubMethods.hidden = false;
+            stripeSubInfo.hidden = true;
+            jpyEstimateDisplay.hidden = true;
+            payButton.textContent = koboT('pc.payKrw', { amount: (ok ? amount : 0).toLocaleString() });
+            payButton.className = 'btn btn-lg btn-block btn-primary';
+        }
+    }
+
+    async function handlePayment() {
+        const amount = currentAmount();
+        if (!isValid(amount)) return;
+        const region = document.querySelector('input[name="pgRegion"]:checked').value;
+
+        if (region === 'JP') {
+            payButton.disabled = true;
+            payButton.textContent = koboT('chk.movingStripe');
+            document.getElementById('stripeFormAmount').value = amount;
+            document.getElementById('stripePayForm').submit();
+            return;
+        }
+
+        const request = {
+            method: document.querySelector('input[name="payMethod"]:checked').value,
+            amount: { currency: 'KRW', value: amount },
+            orderId: merchantUid,
+            orderName: 'Kobo Point ' + amount + 'P',
+            successUrl: window.location.origin + '/points/charge/success',   // Toss 가 paymentKey·orderId·amount 를 붙여 줌
+            failUrl: window.location.origin + '/points/charge/fail'
+        };
+        if (buyerEmail && buyerEmail.includes('@')) request.customerEmail = buyerEmail;
+        if (buyerName && buyerName.trim().length > 0) request.customerName = buyerName.trim();
+
+        try {
+            await payment.requestPayment(request);
+        } catch (error) {
+            console.error('Toss SDK Error:', error);
+            if (error.code === 'USER_CANCEL') {
+                alert(koboT('chk.cancelled'));
+            } else {
+                alert(koboT('chk.error', { code: error.code, message: error.message }));
+            }
+        }
+    }
+
+    amountInput.addEventListener('input', update);
+    document.querySelectorAll('.amount-btn').forEach(function (b) {
+        b.addEventListener('click', function () { amountInput.value = b.dataset.amount; update(); });
+    });
+    document.querySelectorAll('input[name="pgRegion"]').forEach(function (r) { r.addEventListener('change', update); });
+    payButton.addEventListener('click', handlePayment);
+    window.addEventListener('koboLangChanged', update);
+    document.addEventListener('DOMContentLoaded', update);
+</script>
+
+</body>
+</html>

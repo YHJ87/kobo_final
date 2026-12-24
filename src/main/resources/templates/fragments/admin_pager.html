@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<!-- 관리자 목록 페이지 나누기. 검색어·필터를 그대로 가져감
+     사용법: <nav th:replace="~{fragments/admin_pager :: pager(${result}, '/admin/orders')}"></nav>
+     필터 이름은 화면마다 달라서(status / role / action / category) 현재 값은 filter·filter2 를 같은 이름의 파라미터로 이어 붙임 -->
+<nav th:fragment="pager(result, base)" th:if="${result.totalPages > 1}" class="pager" data-i18n-aria-label="prod.pager" aria-label="페이지 이동">
+    <a th:if="${result.page > 1}" class="pager__link pager__link--text" rel="prev" data-i18n="prod.prev"
+       th:href="@{${base}(q=${result.q},status=${(base == '/admin/members' or base == '/admin/audit') ? null : result.filter},role=${base == '/admin/members' ? result.filter : null},action=${base == '/admin/audit' ? result.filter : null},category=${result.filter2},page=${result.page - 1})}">이전</a>
+    <a th:each="n : ${#numbers.sequence(result.startPage, result.endPage)}" class="pager__link"
+       th:classappend="${n == result.page ? 'is-current' : ''}"
+       th:attr="aria-current=${n == result.page ? 'page' : null}" th:text="${n}"
+       th:href="@{${base}(q=${result.q},status=${(base == '/admin/members' or base == '/admin/audit') ? null : result.filter},role=${base == '/admin/members' ? result.filter : null},action=${base == '/admin/audit' ? result.filter : null},category=${result.filter2},page=${n})}">1</a>
+    <a th:if="${result.page < result.totalPages}" class="pager__link pager__link--text" rel="next" data-i18n="prod.next"
+       th:href="@{${base}(q=${result.q},status=${(base == '/admin/members' or base == '/admin/audit') ? null : result.filter},role=${base == '/admin/members' ? result.filter : null},action=${base == '/admin/audit' ? result.filter : null},category=${result.filter2},page=${result.page + 1})}">다음</a>
+</nav>
+</html>

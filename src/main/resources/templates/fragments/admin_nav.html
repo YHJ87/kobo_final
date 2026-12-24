@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<!-- 관리자 화면 공통 탭. 사용법: <nav th:replace="~{fragments/admin_nav :: nav('orders')}"></nav>
+     (현재 화면 이름을 넘기면 그 탭이 강조됨: dashboard / creators / members / products / orders / finance / payouts / reports / inquiries / reviews / notices / audit) -->
+<nav th:fragment="nav(active)" class="admin-nav" data-i18n-aria-label="ad.navLabel" aria-label="관리자 메뉴">
+    <a th:href="@{/admin}" class="admin-nav__link" th:classappend="${active == 'dashboard'} ? 'is-active'" data-i18n="ad.navDashboard">대시보드</a>
+    <a th:href="@{/admin/creators}" class="admin-nav__link" th:classappend="${active == 'creators'} ? 'is-active'" data-i18n="ad.navCreators">크리에이터 신청</a>
+    <a th:href="@{/admin/members}" class="admin-nav__link" th:classappend="${active == 'members'} ? 'is-active'" data-i18n="ad.navMembers">회원</a>
+    <a th:href="@{/admin/products}" class="admin-nav__link" th:classappend="${active == 'products'} ? 'is-active'" data-i18n="ad.navProducts">작품</a>
+    <a th:href="@{/admin/orders}" class="admin-nav__link" th:classappend="${active == 'orders'} ? 'is-active'" data-i18n="ad.navOrders">거래</a>
+    <a th:href="@{/admin/finance}" class="admin-nav__link" th:classappend="${active == 'finance'} ? 'is-active'" data-i18n="ad.navFinance">정산·충전</a>
+    <!-- 지급 요청 · 신고 · 작업 기록 -->
+    <a th:href="@{/admin/payouts}" class="admin-nav__link" th:classappend="${active == 'payouts'} ? 'is-active'" data-i18n="ad.navPayouts">지급 요청</a>
+    <a th:href="@{/admin/reports}" class="admin-nav__link" th:classappend="${active == 'reports'} ? 'is-active'" data-i18n="ad.navReports">신고</a>
+    <a th:href="@{/admin/reviews}" class="admin-nav__link" th:classappend="${active == 'reviews'} ? 'is-active'" data-i18n="ad.navReviews">리뷰</a>
+    <a th:href="@{/admin/inquiries}" class="admin-nav__link" th:classappend="${active == 'inquiries'} ? 'is-active'" data-i18n="ad.navInquiries">문의</a>
+    <a th:href="@{/admin/notices}" class="admin-nav__link" th:classappend="${active == 'notices'} ? 'is-active'" data-i18n="ad.navNotices">공지</a>
+    <a th:href="@{/admin/audit}" class="admin-nav__link" th:classappend="${active == 'audit'} ? 'is-active'" data-i18n="ad.navAudit">작업 기록</a>
+</nav>
+</html>

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- 알림. 모든 쿼리에 member_id 조건이 있어서 남의 알림은 보거나 바꿀 수 없음 -->
+<mapper namespace="com.kobo.kobo.mapper.NotificationMapper">
+
+    <resultMap id="NotificationMap" type="com.kobo.kobo.dto.NotificationDTO">
+        <id property="notificationId" column="notification_id"/>
+        <result property="memberId" column="member_id"/>
+        <result property="type" column="type"/>
+        <result property="productId" column="product_id"/>
+        <result property="amount" column="amount"/>
+        <result property="read" column="is_read"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="productTitle" column="product_title"/>
+        <result property="productTitleJa" column="product_title_ja"/>
+        <result property="sellerNickname" column="seller_nickname"/>
+    </resultMap>
+
+    <select id="findByMember" resultMap="NotificationMap">
+        SELECT n.notification_id, n.member_id, n.type, n.product_id, n.amount, n.is_read, n.created_at,
+               p.title AS product_title, p.title_ja AS product_title_ja, m.nickname AS seller_nickname
+        FROM notification n
+                 LEFT JOIN product p ON p.product_id = n.product_id
+                 LEFT JOIN member m ON m.member_id = p.seller_id
+        WHERE n.member_id = #{memberId}
+        ORDER BY n.created_at DESC, n.notification_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="countUnread" resultType="int">
+        SELECT COUNT(*) FROM notification WHERE member_id = #{memberId} AND is_read = 0
+    </select>
+
+    <select id="findOne" resultMap="NotificationMap">
+        SELECT n.notification_id, n.member_id, n.type, n.product_id, n.amount, n.is_read, n.created_at,
+               p.title AS product_title, p.title_ja AS product_title_ja, m.nickname AS seller_nickname
+        FROM notification n
+                 LEFT JOIN product p ON p.product_id = n.product_id
+                 LEFT JOIN member m ON m.member_id = p.seller_id
+        WHERE n.notification_id = #{notificationId} AND n.member_id = #{memberId}
+    </select>
+
+    <update id="markRead">
+        UPDATE notification SET is_read = 1
+        WHERE notification_id = #{notificationId} AND member_id = #{memberId}
+    </update>
+
+    <update id="markAllRead">
+        UPDATE notification SET is_read = 1 WHERE member_id = #{memberId} AND is_read = 0
+    </update>
+
+    <!-- 시스템 알림 1건 저장 (지급 완료·반려, 환불 등). productId·amount 는 없으면 NULL -->
+    <insert id="insertNotice">
+        INSERT INTO notification (member_id, type, product_id, amount)
+        VALUES (#{memberId}, #{type}, #{productId}, #{amount})
+    </insert>
+
+    <!-- 작품 판매자에게 알림 (작품 중지 등). 판매자를 따로 조회하지 않아도 됨 -->
+    <insert id="insertForProductSeller">
+        INSERT INTO notification (member_id, type, product_id)
+        SELECT p.seller_id, #{type}, p.product_id FROM product p WHERE p.product_id = #{productId}
+    </insert>
+
+</mapper>

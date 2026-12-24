@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<!--
+    오류 페이지 본문 (404 / 403 / 500 / 그 밖의 오류가 같이 씀)
+      사용법:  <main th:replace="~{fragments/error_page :: page('404', 'err.404.title', 'err.404.desc')}"></main>
+    문구는 번역 사전 키(err.*)라서 한국어/日本語 모두 나옴. 오류 내용(스택 트레이스·경로)은 화면에 보여주지 않음
+-->
+<main th:fragment="page(code, titleKey, descKey)" class="page container container--sm">
+    <section class="empty error-page">
+        <svg class="empty__mark" aria-hidden="true"><use href="#kobo-mark"/></svg>
+        <p class="error-page__code" th:text="${code}">404</p>
+        <h1 class="error-page__title" th:data-i18n="${titleKey}">페이지를 찾을 수 없어요</h1>
+        <p th:data-i18n="${descKey}">주소가 바뀌었거나 없어진 페이지일 수 있어요.</p>
+        <div class="actions error-page__actions">
+            <a th:href="@{/}" class="btn btn-primary" data-i18n="err.home">홈으로 가기</a>
+            <a th:href="@{/products}" class="btn" data-i18n="err.browse">작품 둘러보기</a>
+        </div>
+    </section>
+</main>
+</html>

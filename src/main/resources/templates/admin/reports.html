@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('작품 신고 - Kobo', 'title.adminReports')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<!-- 작품 신고. '조치' = 작품 판매 중지 + 같은 작품의 대기 신고 전부 처리 완료, '기각' = 그 신고만 닫기
+     같은 작품에 대기 신고가 여러 건이면 숫자로 보여줘서 우선순위를 가늠할 수 있음 -->
+<main class="page container">
+    <div class="page-head">
+        <h1 class="page-title" data-i18n="ad.reportsTitle">작품 신고</h1>
+    </div>
+    <nav th:replace="~{fragments/admin_nav :: nav('reports')}"></nav>
+
+    <div th:if="${msgKey}" class="alert alert--success" role="status"><span th:data-i18n="${msgKey}">처리했어요.</span></div>
+    <div th:if="${errorKey}" class="alert alert--danger" role="alert"><span th:data-i18n="${errorKey}">처리하지 못했어요.</span></div>
+
+    <form th:action="@{/admin/reports}" method="get" class="filter-bar" role="search">
+        <input type="search" name="q" class="input" th:value="${result.q}" maxlength="50"
+               placeholder="작품명 또는 신고자" data-i18n-placeholder="ad.searchReport">
+        <select name="status" class="select" data-autosubmit data-i18n-aria-label="ad.statusFilter" aria-label="상태">
+            <option value="PENDING" th:selected="${result.filter == 'PENDING'}" data-i18n="ad.report.PENDING">처리 대기</option>
+            <option value="ACTION_TAKEN" th:selected="${result.filter == 'ACTION_TAKEN'}" data-i18n="ad.report.ACTION_TAKEN">조치 완료</option>
+            <option value="DISMISSED" th:selected="${result.filter == 'DISMISSED'}" data-i18n="ad.report.DISMISSED">기각</option>
+            <option value="ALL" th:selected="${result.filter == 'ALL'}" data-i18n="ad.allStatus">모든 상태</option>
+        </select>
+        <button type="submit" class="btn btn-sm" data-i18n="prod.searchBtn">검색</button>
+    </form>
+
+    <p class="result-info"><span class="result-info__count"><strong th:text="${#numbers.formatInteger(result.totalCount, 0, 'COMMA')}">0</strong><span data-i18n="prod.countUnit">개</span></span></p>
+
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+            <tr>
+                <th scope="col" data-i18n="ad.colReported">접수일</th>
+                <th scope="col" data-i18n="cprod.colTitle">작품명</th>
+                <th scope="col" data-i18n="ad.colReporter">신고자</th>
+                <th scope="col" data-i18n="ad.colReason">사유</th>
+                <th scope="col" data-i18n="cprod.colStatus">상태</th>
+                <th scope="col" data-i18n="ad.colAction">처리</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="r : ${result.items}">
+                <td class="meta" th:text="${#temporals.format(r.createdAt, 'yyyy-MM-dd HH:mm')}">2026-01-01 12:00</td>
+                <td>
+                    <a th:href="@{/products/{id}(id=${r.productId})}" class="table-title"><th:block th:replace="~{fragments/dual :: title(${r.productTitle}, ${r.productTitleJa})}"></th:block></a><br>
+                    <a th:href="@{/creators/{id}(id=${r.sellerId})}" class="link meta" th:text="${r.sellerNickname}">크리에이터</a>
+                    <span th:if="${r.productStatus == 'BLOCKED'}" class="badge badge--danger" data-i18n="ad.pstatus.BLOCKED">관리자 중지</span>
+                    <span th:if="${r.status == 'PENDING' and r.reportCount > 1}" class="badge badge--warn"><span data-i18n="ad.reportCount">대기 신고</span> <span th:text="${r.reportCount}">3</span></span>
+                </td>
+                <td th:text="${r.reporterNickname}">신고자</td>
+                <td>
+                    <span class="badge" th:attr="data-i18n='report.reason.' + ${r.reason}" th:text="${r.reason}">COPYRIGHT</span>
+                    <p th:if="${r.detail != null}" class="meta cell-note" th:text="${r.detail}">내용</p>
+                </td>
+                <td>
+                    <span class="badge" th:classappend="${r.status == 'ACTION_TAKEN' ? 'badge--ok' : (r.status == 'DISMISSED' ? '' : 'badge--warn')}"
+                          th:attr="data-i18n='ad.report.' + ${r.status}" th:text="${r.status}">PENDING</span>
+                </td>
+                <td>
+                    <div th:if="${r.status == 'PENDING'}" class="action-stack">
+                        <form th:action="@{/admin/reports/{id}/action(id=${r.reportId})}" method="post" data-confirm="ad.confirmReportAction">
+                            <input type="hidden" name="back" th:value="${'?q=' + (result.q != null ? #uris.escapeQueryParam(result.q) : '') + '&status=' + result.filter + '&page=' + result.page}">
+                            <button type="submit" class="btn btn-sm btn-danger" data-i18n="ad.reportAction">작품 중지</button>
+                        </form>
+                        <form th:action="@{/admin/reports/{id}/dismiss(id=${r.reportId})}" method="post">
+                            <input type="hidden" name="back" th:value="${'?q=' + (result.q != null ? #uris.escapeQueryParam(result.q) : '') + '&status=' + result.filter + '&page=' + result.page}">
+                            <button type="submit" class="btn btn-sm" data-i18n="ad.reportDismiss">기각</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(result.items)}">
+                <td colspan="6" class="empty-cell" data-i18n="ad.empty">조건에 맞는 항목이 없어요.</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <nav th:replace="~{fragments/admin_pager :: pager(${result}, '/admin/reports')}"></nav>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>

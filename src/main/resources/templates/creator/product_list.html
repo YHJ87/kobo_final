@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: head('내 작품 관리 - Kobo', 'title.creatorProducts')}"></head>
+<body>
+
+<div th:replace="~{fragments/user_header :: header}"></div>
+
+<main class="page container">
+    <div class="page-head">
+        <h1 class="page-title" data-i18n="cprod.title">내 작품 관리</h1>
+        <a th:href="@{/creator/products/new}" class="btn btn-primary" data-i18n="cprod.newBtn">새 작품 등록</a>
+    </div>
+
+    <!-- 서버가 넘긴 문구 키(msgKey)를 한/일로 보여줌 -->
+    <div th:if="${msgKey}" class="alert alert--success" role="status">
+        <span th:data-i18n="${msgKey}">저장했어요.</span>
+    </div>
+    <!-- 삭제 불가 등 오류 -->
+    <div th:if="${errorKey}" class="alert alert--danger" role="alert"><span th:data-i18n="${errorKey}">처리하지 못했어요.</span></div>
+
+    <!-- 표가 좁은 화면에서 잘리지 않도록 가로 스크롤 래퍼(.table-wrap)로 감쌈 -->
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+            <tr>
+                <th scope="col" data-i18n="cprod.colThumb">썸네일</th>
+                <th scope="col" data-i18n="cprod.colCategory">카테고리</th>
+                <th scope="col" data-i18n="cprod.colTitle">작품명</th>
+                <th scope="col" class="num" data-i18n="cprod.colPrice">가격</th>
+                <th scope="col" class="num" data-i18n="cprod.colSales">판매 수</th>
+                <th scope="col" data-i18n="cprod.colStatus">상태</th>
+                <th scope="col" data-i18n="cprod.colManage">관리</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="item : ${products}">
+                <td><span class="thumb thumb--sm"><img th:src="@{${item.thumbnailUrl}}" th:alt="${item.title}" loading="lazy"></span></td>
+                <td><span class="chip" th:classappend="'chip--' + ${item.category}"
+                          th:attr="data-i18n='cat.' + ${item.category}" th:text="${item.category}">CATEGORY</span></td>
+                <td>
+                    <a th:href="@{/products/{id}(id=${item.productId})}" class="table-title"><th:block th:replace="~{fragments/dual :: title(${item.title}, ${item.titleJa})}"></th:block></a>
+                </td>
+                <td class="num price"><span th:text="${#numbers.formatInteger(item.price, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.point">P</span></td>
+                <!-- 판매 수: 크리에이터 본인에게만 보임 (취소·환불·본인 구매는 제외한 숫자) -->
+                <td class="num"><span th:text="${#numbers.formatInteger(item.salesCount != null ? item.salesCount : 0, 0, 'COMMA')}">0</span><span class="unit" data-i18n="unit.sales">건</span></td>
+                <td>
+                    <span th:if="${item.status == 'ON_SALE'}" class="badge badge--ok" data-i18n="cprod.onSale">판매 중</span>
+                    <span th:if="${item.status == 'HIDDEN'}" class="badge" data-i18n="cprod.hidden">숨김</span>
+                    <!-- 관리자가 판매를 중지한 작품 -->
+                    <span th:if="${item.status == 'BLOCKED'}" class="badge badge--danger" data-i18n="ad.pstatus.BLOCKED">관리자 중지</span>
+                </td>
+                <td class="table-actions">
+                    <!-- 작품 수정 -->
+                    <a th:href="@{/creator/products/{id}/edit(id=${item.productId})}" class="btn btn-sm" data-i18n="cprod.edit">수정</a>
+                    <form th:if="${item.status != 'BLOCKED'}" th:action="@{/creator/products/{id}/status(id=${item.productId})}" method="post">
+                        <input type="hidden" name="status" th:value="${item.status == 'ON_SALE' ? 'HIDDEN' : 'ON_SALE'}">
+                        <button type="submit" class="btn btn-sm"
+                                th:attr="data-i18n=${item.status == 'ON_SALE' ? 'cprod.toHide' : 'cprod.toShow'}"
+                                th:text="${item.status == 'ON_SALE' ? '숨기기' : '판매 재개'}">상태 변경</button>
+                    </form>
+                    <!-- 삭제(숨김 처리): 이미 산 사람은 계속 받을 수 있음. 관리자 중지 작품은 삭제 불가 -->
+                    <form th:if="${item.status != 'BLOCKED'}" th:action="@{/creator/products/{id}/delete(id=${item.productId})}" method="post"
+                          data-confirm="cprod.confirmDelete">
+                        <button type="submit" class="btn btn-sm btn-danger" data-i18n="cprod.delete">삭제</button>
+                    </form>
+                </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(products)}">
+                <td colspan="7" class="empty-cell" data-i18n="cprod.empty">아직 등록한 작품이 없어요.</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+
+<div th:replace="~{fragments/user_footer :: footer}"></div>
+
+</body>
+</html>
